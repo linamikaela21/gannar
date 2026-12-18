@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { BackofficeMetrics, BackofficePlayer, DecisionSummary, Page } from '@gannar/db';
 import { Alert, Badge, Button, Card } from '@/components/ui';
-import { levelTone, type SignalRow } from './labels';
+import { cursorView, popCursor, pushCursor, type CursorState } from './cursor-pages';
+import { levelTone, reasonLabel, type SignalRow } from './labels';
 
 /** Polling interval (ADR-2: serverless has no persistent connections, 2–3 s is enough). */
 const POLL_MS = 2500;
@@ -13,7 +14,7 @@ const POLL_MS = 2500;
  * Fetches `url` now and every POLL_MS while the tab is visible. Keeps the last good data on
  * a failed poll and reports the error instead of blanking the screen.
  */
-function usePolling<T>(
+export function usePolling<T>(
   url: string,
   /** The API's JSON shape (trusted: same-origin back office API). */
   read: (body: unknown) => T,
@@ -35,7 +36,8 @@ function usePolling<T>(
             setError(null);
           }
         } catch (err) {
-          if (!state.stopped) setError(err instanceof Error ? err.message : String(err));
+          if (!state.stopped) setError('Reintentando…');
+          console.error(err);
         }
       }
       if (!state.stopped) timer = setTimeout(() => void tick(), POLL_MS);
@@ -55,25 +57,21 @@ const asMetrics = (b: unknown) => b as BackofficeMetrics;
 const asPlayers = (b: unknown) => b as Page<BackofficePlayer>;
 const asDecisions = (b: unknown) => b as Page<DecisionSummary>;
 
-/** Cursor pagination: a stack of cursors so "Anterior" goes back without offsets. */
-function useCursorPages(base: string) {
-  const [stack, setStack] = useState<string[]>([]);
-  const cursor = stack.at(-1);
-  const sep = base.includes('?') ? '&' : '?';
-  const url = cursor ? `${base}${sep}cursor=${encodeURIComponent(cursor)}` : base;
+/** Cursor pagination for `base`; switching base (another player) starts again at page 1. */
+export function useCursorPages(base: string) {
+  const [state, setState] = useState<CursorState>({ base, stack: [] });
   return {
-    url,
-    page: stack.length + 1,
+    ...cursorView(state, base),
     next: (c: string) => {
-      setStack((s) => [...s, c]);
+      setState((s) => pushCursor(s, base, c));
     },
     prev: () => {
-      setStack((s) => s.slice(0, -1));
+      setState((s) => popCursor(s, base));
     },
   };
 }
 
-function Pager({
+export function Pager({
   page,
   nextCursor,
   onPrev,
@@ -117,8 +115,8 @@ export function MetricsPanel() {
   return (
     <section className="g-stack">
       <h2 className="g-h1">Últimos {m?.windowMinutes ?? 5} minutos</h2>
-      {error && <Alert tone="warning">No se pudo actualizar: {error}</Alert>}
-      <div className="g-metrics">
+      {error && <Alert tone="warning">No se pudo actualizar. {error}</Alert>}
+      <div className="g-metrics g-metrics--six">
         <Metric id="decisions" label="Decisiones" value={String(m?.decisions ?? '—')} />
         <Metric id="accepted" label="Aceptadas" value={String(m?.accepted ?? '—')} />
         <Metric id="reject-rate" label="Rechazo" value={m ? `${String(m.rejectRatePct)} %` : '—'} />
@@ -137,7 +135,7 @@ export function MetricsPanel() {
       {m && m.topReasons.length > 0 && (
         <p className="g-muted">
           Motivos de rechazo:{' '}
-          {m.topReasons.map((r) => `${r.reasonCode} (${String(r.count)})`).join(' · ')}
+          {m.topReasons.map((r) => `${reasonLabel(r.reasonCode)} (${String(r.count)})`).join(' · ')}
         </p>
       )}
     </section>
@@ -149,7 +147,7 @@ export function PlayersTable() {
   const { data, error } = usePolling(pages.url, asPlayers);
   return (
     <Card title="Jugadores">
-      {error && <Alert tone="warning">No se pudo actualizar: {error}</Alert>}
+      {error && <Alert tone="warning">No se pudo actualizar. {error}</Alert>}
       <table className="g-table">
         <thead>
           <tr>
@@ -203,7 +201,7 @@ export function DecisionsTable({ playerId }: Readonly<{ playerId?: string }>) {
   const { data, error } = usePolling(pages.url, asDecisions);
   return (
     <Card title="Decisiones">
-      {error && <Alert tone="warning">No se pudo actualizar: {error}</Alert>}
+      {error && <Alert tone="warning">No se pudo actualizar. {error}</Alert>}
       <table className="g-table">
         <thead>
           <tr>
@@ -223,7 +221,7 @@ export function DecisionsTable({ playerId }: Readonly<{ playerId?: string }>) {
               <td>
                 <Badge tone={d.outcome === 'ACCEPTED' ? 'success' : 'danger'}>{d.outcome}</Badge>
               </td>
-              <td>{d.reasonCode ?? '—'}</td>
+              <td>{reasonLabel(d.reasonCode)}</td>
               <td>
                 <Badge tone={levelTone(d.level)}>{d.level ?? '—'}</Badge> {d.score ?? ''}
               </td>

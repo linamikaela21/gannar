@@ -37,6 +37,9 @@ test('operator sees players with level, signals, analysed requests and decision 
 
   // Metrics and the newest player (first row) with its counters.
   await expect(page.getByTestId('metric-decisions')).toBeVisible();
+  // Rejection reasons are shown in plain Spanish, never as internal codes.
+  await expect(page.getByText(/Motivos de rechazo:.*Saldo insuficiente/)).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('INSUFFICIENT_FUNDS');
   const row = page.getByTestId('player-row').filter({ hasText: playerId });
   await expect(row).toContainText('2'); // requests analysed
   await expect(row.getByTestId('player-level')).toHaveText(/LOW|MEDIUM|HIGH|CRITICAL/);
@@ -46,14 +49,14 @@ test('operator sees players with level, signals, analysed requests and decision 
   await expect(page.getByRole('heading', { name: 'E2E Riesgo' })).toBeVisible();
   await expect(page.getByText('Exposición del jugador')).toBeVisible();
   await expect(page.getByText('Frecuencia de apuestas')).toBeVisible();
-  const rejected = page.getByTestId('decision-row').filter({ hasText: 'INSUFFICIENT_FUNDS' });
+  const rejected = page.getByTestId('decision-row').filter({ hasText: 'Saldo insuficiente' });
   await expect(rejected).toHaveCount(1);
 
   // Decision explanation: reason, limits checked and the config version in force.
   await rejected.getByRole('link', { name: /Ver/ }).click();
   await expect(page.getByRole('heading', { name: /Decisión/ })).toBeVisible();
   await expect(page.getByTestId('decision-outcome')).toHaveText('REJECTED');
-  await expect(page.getByTestId('decision-reason')).toContainText(/stake|available/i);
+  await expect(page.getByTestId('decision-reason')).toHaveText('Saldo insuficiente');
   await expect(page.getByText(/Versión de reglas/)).toBeVisible();
   await expect(page.getByText('Señales')).toBeVisible();
 });
@@ -68,4 +71,11 @@ test('the players table refreshes by polling without reloading the page', async 
   await expect(page.getByTestId('player-row').filter({ hasText: playerId })).toBeVisible({
     timeout: 6000,
   });
+});
+
+test('the logo takes the operator to the home page', async ({ page }) => {
+  await loginAsOperator(page);
+  await page.getByRole('link', { name: 'Gannar' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('link', { name: 'Gannar' })).toHaveAttribute('href', '/');
 });

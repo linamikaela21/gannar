@@ -6,8 +6,11 @@ import type { BackofficeUser } from '@/server/backoffice-session';
 export function BackofficeNav({ user }: Readonly<{ user: BackofficeUser }>) {
   return (
     <nav className="g-topbar">
-      <Logo height={28} />
+      <Link href="/" className="g-topbar__home">
+        <Logo height={28} />
+      </Link>
       <Link href="/backoffice">Inicio</Link>
+      <Link href="/backoffice/rules">Reglas</Link>
       {hasRole(user.roles, 'ADMIN') && <Link href="/backoffice/admin">Administración</Link>}
       <span className="g-topbar__user">
         {user.name}{' '}

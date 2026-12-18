@@ -174,9 +174,9 @@ a {
 
 /* Layout helpers */
 .g-page {
-  max-width: 72rem;
+  max-width: 80rem;
   margin: 0 auto;
-  padding: 1.5rem;
+  padding: 1.5rem 1rem;
 }
 .g-row {
   display: flex;
@@ -325,10 +325,19 @@ a {
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
   gap: 0.75rem;
 }
+/* Six metrics: one row when it fits, otherwise two rows of three (never 4 + 2). */
+.g-metrics--six {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (min-width: 72rem) {
+  .g-metrics--six {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
 .g-metric {
   display: grid;
   gap: 0.25rem;
-  padding: 0.875rem 1rem;
+  padding: 0.875rem 0.75rem;
 }
 .g-metric strong {
   font-size: 1.25rem;
@@ -372,4 +381,15 @@ a {
   overflow-x: auto;
   font-size: 0.75rem;
   color: var(--g-text-muted);
+}
+
+.g-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 16px;
+}
+
+.g-diff {
+  margin: 0;
+  padding-left: 16px;
 }

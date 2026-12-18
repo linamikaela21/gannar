@@ -62,3 +62,24 @@ const LIMIT_LABEL: Record<string, string> = {
 export function limitLabel(code: string): string {
   return LIMIT_LABEL[code] ?? code;
 }
+
+const REASON_LABEL: Record<string, string> = {
+  INSUFFICIENT_FUNDS: 'Saldo insuficiente',
+  STAKE_BELOW_MIN: 'Monto menor al mínimo',
+  STAKE_ABOVE_MAX: 'Monto mayor al máximo',
+  PAYOUT_ABOVE_MAX: 'Pago potencial mayor al máximo',
+  ODDS_ABOVE_MAX: 'Cuota mayor a la máxima',
+  PLAYER_LIABILITY: 'Exposición del jugador al límite',
+  EVENT_LIABILITY: 'Exposición del evento al límite',
+  MARKET_LIABILITY: 'Exposición del mercado al límite',
+  GLOBAL_LIABILITY: 'Exposición global al límite',
+  RISK_LEVEL_BLOCKED: 'Bloqueada por nivel de riesgo',
+  PAYOUT_MISMATCH: 'Pago potencial inconsistente',
+  CANCELLED_BEFORE_RESERVE: 'Cancelada antes de reservar',
+};
+
+/** Why a bet was rejected, in plain Spanish; internal codes never reach the screen. */
+export function reasonLabel(code: string | null | undefined): string {
+  if (!code) return '—';
+  return REASON_LABEL[code] ?? 'Otro motivo';
+}

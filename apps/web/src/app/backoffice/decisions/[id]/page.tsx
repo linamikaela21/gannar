@@ -5,7 +5,13 @@ import { requireBackofficePage } from '@/server/backoffice-session';
 import { getPool } from '@/server/runtime';
 import { BackofficeNav, Forbidden } from '../../backoffice-nav';
 import { SignalsCard } from '../../dashboard';
-import { levelTone, limitLabel, signalRows } from '../../labels';
+import { levelTone, limitLabel, reasonLabel, signalRows } from '../../labels';
+
+/** Reason in plain words, with the limit that failed when there is one. */
+function reasonText(code: string, failed?: { limit: string; observed: string }): string {
+  const label = reasonLabel(code);
+  return failed ? `${label}: observado ${failed.observed}, límite ${failed.limit}` : label;
+}
 
 /** Why a bet was accepted or rejected: reason, score, signals, limits and rules in force. */
 export default async function DecisionPage({
@@ -43,7 +49,10 @@ export default async function DecisionPage({
                 <dt>Motivo</dt>
                 <dd data-testid="decision-reason">
                   {d.reasonCode
-                    ? `${d.reasonCode}: ${d.reason ?? ''}`
+                    ? reasonText(
+                        d.reasonCode,
+                        d.limits.find((l) => !l.passed),
+                      )
                     : 'Aceptada: pasó todos los controles'}
                 </dd>
                 <dt>Nivel / score</dt>

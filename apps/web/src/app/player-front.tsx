@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { Match, Selection } from '@gannar/core';
 import { Alert, Badge, Button, Card, Field, Logo, type Tone } from '@/components/ui';
@@ -177,7 +178,9 @@ export function PlayerFront() {
   return (
     <>
       <header className="g-topbar">
-        <Logo height={28} />
+        <Link href="/" className="g-topbar__home">
+          <Logo height={28} />
+        </Link>
         <span className="g-topbar__user g-row g-row--center">
           <label htmlFor="player" className="g-muted">
             Jugador

@@ -1,16 +1,20 @@
 import type { Role } from './backoffice-roles';
-import { requireBackofficeApi } from './backoffice-session';
+import { requireBackofficeApi, type BackofficeUser } from './backoffice-session';
 import { log } from './runtime';
 
 /**
  * Back office API handler: role guard (401/403), JSON body, and errors mapped without leaking
- * internals. A bad cursor or filter is the caller's fault (400); anything else is a 503.
+ * internals. `work` may return its own Response (e.g. a 400 with validation errors). A bad cursor or filter is the caller's fault (400); anything else is a 503.
  */
-export async function adminJson(role: Role, work: () => Promise<unknown>): Promise<Response> {
+export async function adminJson(
+  role: Role,
+  work: (user: BackofficeUser) => Promise<unknown>,
+): Promise<Response> {
   const guard = await requireBackofficeApi(role);
   if ('response' in guard) return guard.response;
   try {
-    const body = await work();
+    const body = await work(guard.user);
+    if (body instanceof Response) return body;
     if (body === undefined) return Response.json({ error: 'NOT_FOUND' }, { status: 404 });
     return Response.json(body, { headers: { 'cache-control': 'no-store' } });
   } catch (err) {

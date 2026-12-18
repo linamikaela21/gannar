@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { levelTone, limitLabel, signalRows } from './labels';
+import { levelTone, limitLabel, reasonLabel, signalRows } from './labels';
 
 describe('signalRows', () => {
   it('labels every signal in Spanish and sorts by contribution to the score', () => {
@@ -47,5 +47,18 @@ describe('limitLabel', () => {
     expect(limitLabel('STAKE_ABOVE_MAX')).toBe('Monto máximo');
     expect(limitLabel('EVENT_LIABILITY')).toBe('Exposición por evento');
     expect(limitLabel('NEW_CODE')).toBe('NEW_CODE');
+  });
+});
+
+describe('reasonLabel', () => {
+  it('describes every rejection reason in Spanish, without internal codes', () => {
+    expect(reasonLabel('INSUFFICIENT_FUNDS')).toBe('Saldo insuficiente');
+    expect(reasonLabel('STAKE_BELOW_MIN')).toBe('Monto menor al mínimo');
+    expect(reasonLabel('GLOBAL_LIABILITY')).toBe('Exposición global al límite');
+  });
+
+  it('never shows an unknown code, nor anything for accepted bets', () => {
+    expect(reasonLabel('SOMETHING_NEW')).toBe('Otro motivo');
+    expect(reasonLabel(null)).toBe('—');
   });
 });
