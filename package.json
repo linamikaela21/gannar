@@ -14,12 +14,14 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings=0",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck --workspaces --if-present",
     "test:unit": "vitest run --project unit",
     "test:int": "vitest run --project int",
     "test": "vitest run",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test",
-    "db:up": "docker compose up -d db"
+    "db:up": "docker compose up -d db",
+    "test:e2e": "playwright test",
+    "build": "npm run build -w @gannar/web"
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs}": [
@@ -30,6 +32,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
