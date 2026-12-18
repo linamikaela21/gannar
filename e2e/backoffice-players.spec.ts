@@ -76,6 +76,7 @@ test('the players table refreshes by polling without reloading the page', async 
 test('the logo takes the operator to the home page', async ({ page }) => {
   await loginAsOperator(page);
   await page.getByRole('link', { name: 'Gannar' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // The player front then remembers its player in `?player=`.
+  await expect(page).toHaveURL(/\/(\?player=[\w-]+)?$/);
   await expect(page.getByRole('link', { name: 'Gannar' })).toHaveAttribute('href', '/');
 });

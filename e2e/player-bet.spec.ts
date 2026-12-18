@@ -29,3 +29,17 @@ test('picks made while a bet is in flight stay in the coupon', async ({ page }) 
   await expect(page.getByRole('status')).toContainText('Apuesta aceptada');
   await expect(page.getByTestId('coupon-selection')).toHaveCount(1);
 });
+
+test('reloading the page keeps the selected player and its balance', async ({ page, request }) => {
+  await newPlayer(page);
+  await bet(page, '10.00');
+  await expect(page.getByTestId('balance-available')).toHaveText('USD 990.00');
+  const selected = await page.getByLabel('Jugador').inputValue();
+
+  // Someone else creates a newer player (e.g. the simulator): it must not take over on reload.
+  await request.post('/api/player/players', { data: { displayName: 'Otro jugador' } });
+  await page.reload();
+
+  await expect(page.getByLabel('Jugador')).toHaveValue(selected);
+  await expect(page.getByTestId('balance-available')).toHaveText('USD 990.00');
+});

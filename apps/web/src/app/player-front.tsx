@@ -47,6 +47,16 @@ function payoutPreview(stake: string, items: CouponItem[]): string {
   return (Math.floor(p * 100) / 100).toFixed(2);
 }
 
+const playerUrl = (id: string) => `/api/player/players/${encodeURIComponent(id)}`;
+
+/** Keeps the selected player in the URL (`?player=`), so a reload shows the same player. */
+function rememberPlayer(id: string): void {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set('player', id);
+  else url.searchParams.delete('player');
+  window.history.replaceState(null, '', url);
+}
+
 export function PlayerFront() {
   const [players, setPlayers] = useState<PlayerSummary[]>([]);
   const [playerId, setPlayerId] = useState('');
@@ -58,7 +68,7 @@ export function PlayerFront() {
   const [message, setMessage] = useState<Message>(null);
 
   const refresh = useCallback(async (id: string) => {
-    setView(id ? await api<PlayerView>(`/api/player/players/${encodeURIComponent(id)}`) : null);
+    setView(id ? await api<PlayerView>(playerUrl(id)) : null);
   }, []);
 
   const run = async (work: () => Promise<void>) => {
@@ -75,6 +85,8 @@ export function PlayerFront() {
   // Initial load: players, a fresh set of matches (new seed per load) and the first player.
   useEffect(() => {
     const load = { cancelled: false };
+    // A function, so the check after each await is not narrowed away by TypeScript.
+    const isCancelled = () => load.cancelled;
     void (async () => {
       try {
         const [list, fixtures] = await Promise.all([
@@ -82,10 +94,21 @@ export function PlayerFront() {
           api<{ matches: Match[] }>('/api/player/matches'),
         ]);
         if (load.cancelled) return;
-        setPlayers(list);
         setMatches(fixtures.matches);
+        // The player in the URL survives a reload, even if newer players were created since.
+        const wanted = new URLSearchParams(window.location.search).get('player');
+        const saved = wanted ? await api<PlayerView>(playerUrl(wanted)).catch(() => null) : null;
+        if (isCancelled()) return;
+        if (saved) {
+          setPlayers(list.some((p) => p.id === saved.id) ? list : [saved, ...list]);
+          setPlayerId(saved.id);
+          setView(saved);
+          return;
+        }
+        setPlayers(list);
         const first = list[0]?.id ?? '';
         setPlayerId(first);
+        rememberPlayer(first);
         await refresh(first);
       } catch (err) {
         if (!load.cancelled) setMessage({ tone: 'danger', text: String(err) });
@@ -99,6 +122,7 @@ export function PlayerFront() {
   const selectPlayer = (id: string) =>
     run(async () => {
       setPlayerId(id);
+      rememberPlayer(id);
       setMessage(null);
       await refresh(id);
     });
@@ -111,6 +135,7 @@ export function PlayerFront() {
       });
       setPlayers(await api<PlayerSummary[]>('/api/player/players'));
       setPlayerId(id);
+      rememberPlayer(id);
       setCoupon([]);
       setMessage(null);
       await refresh(id);
