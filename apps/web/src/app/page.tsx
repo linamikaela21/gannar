@@ -1,7 +1,11 @@
+import { Logo } from '@/components/ui';
+
 export default function HomePage() {
   return (
-    <main>
-      <h1>GANNAR</h1>
+    <main className="g-page">
+      <h1>
+        <Logo height={48} />
+      </h1>
     </main>
   );
 }

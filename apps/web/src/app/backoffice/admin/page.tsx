@@ -7,7 +7,7 @@ export default async function AdminPage() {
   return (
     <>
       <BackofficeNav user={user} />
-      <main>
+      <main className="g-page">
         <h1>Administración</h1>
       </main>
     </>
