@@ -25,7 +25,8 @@
     "verify:ledger": "node --env-file-if-exists=.env --import tsx packages/db/src/cli/verify-ledger.ts",
     "db:migrate": "node --env-file-if-exists=.env --import tsx packages/db/src/cli/migrate.ts",
     "worker": "npm run start -w @gannar/worker",
-    "provider:key": "tsx scripts/provider-key.ts"
+    "provider:key": "tsx scripts/provider-key.ts",
+    "simulate": "node --env-file-if-exists=.env --import tsx scripts/simulate.ts"
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs}": [

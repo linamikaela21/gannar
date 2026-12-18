@@ -11,6 +11,7 @@ export function BackofficeNav({ user }: Readonly<{ user: BackofficeUser }>) {
       </Link>
       <Link href="/backoffice">Inicio</Link>
       <Link href="/backoffice/rules">Reglas</Link>
+      <Link href="/backoffice/simulator">Simulador</Link>
       {hasRole(user.roles, 'ADMIN') && <Link href="/backoffice/admin">Administración</Link>}
       <span className="g-topbar__user">
         {user.name}{' '}

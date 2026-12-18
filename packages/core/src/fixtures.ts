@@ -83,7 +83,8 @@ function toOdds(probability: number): string {
   return odds.toFixed(2);
 }
 
-function mulberry32(seed: number): () => number {
+/** Small seeded PRNG in [0, 1): same seed, same sequence. */
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;

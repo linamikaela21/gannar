@@ -8,3 +8,4 @@ export * from './risk/types';
 export * from './risk/engine';
 export * from './config-diff';
 export * from './fixtures';
+export * from './simulator';
