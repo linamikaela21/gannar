@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gannar
+      POSTGRES_PASSWORD: gannar
+      POSTGRES_DB: gannar
+    command: ['postgres', '-c', 'max_connections=300', '-c', 'shared_buffers=256MB']
+    ports:
+      - '5433:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U gannar']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
