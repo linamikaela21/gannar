@@ -2,7 +2,7 @@
 
 > Estado vivo. Leyenda: `[ ]` pendiente · `[~]` en curso · `[x]` hecho y verificado.
 >
-> **Avance:** C1 [x] · C2 [x] · C3 [x] · C4 [x] · C5 [x] · C6 [x] · C7 [ ]
+> **Avance:** C1 [x] · C2 [x] · C3 [x] · C4 [x] · C5 [x] · C6 [x] · C7 [x] · C8 [ ]
 
 ## Context
 
@@ -71,7 +71,7 @@ reserve ok: available −stake, reserved +stake (`RESERVE`) · debit: reserved �
 
 ### Motor de riesgo (ADR-5; parámetros = supuestos de la prueba, no reglas reales)
 
-Score 0–100 = Σ peso × señal∈[0,1]: exposición jugador 25 · frecuencia (apuestas/min) 15 · salto de monto (stake/EWMA) 15 · potential payout 15 · concentración en evento 10 · share live 10 · utilización global 10. Niveles LOW<25≤MEDIUM<50≤HIGH<75≤CRITICAL. Hard limits siempre: saldo, stake mín/máx, payout máx, cuota máx, liability jugador/evento/mercado/global, factor por nivel. Cada rechazo: `reasonCode`, límite, valor observado.
+Score 0–100 = Σ peso × señal∈[0,1]: exposición jugador 25 · frecuencia (apuestas/min) 15 · salto de monto (stake/EWMA) 15 · potential payout 15 · concentración en evento 10 · share live 10 · utilización global 10. Niveles LOW<20≤MEDIUM<40≤HIGH<60≤CRITICAL (recalibrado en C7: con 25/50/75 un patrón muy anómalo con exposición alta quedaba en HIGH). Hard limits siempre: saldo, stake mín/máx, payout máx, cuota máx, liability jugador/evento/mercado/global, factor por nivel. Cada rechazo: `reasonCode`, límite, valor observado.
 
 ### Auth
 

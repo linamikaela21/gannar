@@ -84,7 +84,7 @@ export const DEFAULT_RISK_CONFIG: RiskConfig = {
     globalLiability: '5000000.00',
   },
   levelFactorsBps: { LOW: 10_000, MEDIUM: 10_000, HIGH: 5_000, CRITICAL: 1_000 },
-  levelThresholds: { medium: 25, high: 50, critical: 75 },
+  levelThresholds: { medium: 20, high: 40, critical: 60 },
   weights: {
     playerExposure: 25,
     velocity: 15,

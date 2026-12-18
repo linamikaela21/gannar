@@ -22,8 +22,8 @@
     "db:up": "docker compose up -d db",
     "test:e2e": "playwright test",
     "build": "npm run build -w @gannar/web",
-    "verify:ledger": "tsx packages/db/src/cli/verify-ledger.ts",
-    "db:migrate": "tsx packages/db/src/cli/migrate.ts"
+    "verify:ledger": "node --env-file-if-exists=.env --import tsx packages/db/src/cli/verify-ledger.ts",
+    "db:migrate": "node --env-file-if-exists=.env --import tsx packages/db/src/cli/migrate.ts"
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs}": [

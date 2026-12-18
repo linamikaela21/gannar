@@ -4,3 +4,5 @@ export * from './money';
 export * from './bet-state';
 export * from './schemas';
 export * from './risk-config';
+export * from './risk/types';
+export * from './risk/engine';
