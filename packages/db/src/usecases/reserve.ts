@@ -34,17 +34,19 @@ async function decide(client: pg.PoolClient, r: ReserveRequest): Promise<Outcome
   const payout = parseMoney(r.potentialPayout);
   const liability = payout > stake ? payout - stake : 0n;
 
-  const tombstone = await client.query('SELECT 1 FROM cancel_tombstones WHERE reserve_id = $1', [
-    r.reserveId,
-  ]);
-
-  // Lock the wallet row: serialises every money decision for this player.
+  // Lock the wallet row: serialises every money decision for this player
+  // (reserve, debit, cancel and settle all take this lock first).
   const { rows } = await client.query<PlayerRow>(
     'SELECT currency, available, reserved FROM players WHERE id = $1 FOR UPDATE',
     [r.playerId],
   );
   const player = rows[0];
   if (!player) return rejected(r, 'UNKNOWN_PLAYER', `Player ${r.playerId} does not exist`);
+
+  // Checked under the player lock so a concurrent cancel cannot slip in between.
+  const tombstone = await client.query('SELECT 1 FROM cancel_tombstones WHERE reserve_id = $1', [
+    r.reserveId,
+  ]);
 
   const balance = { available: player.available, reserved: player.reserved };
   const reject = async (code: string, reason: string): Promise<Outcome> => {

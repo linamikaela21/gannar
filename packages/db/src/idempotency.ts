@@ -12,7 +12,13 @@ export interface OperationResult {
   replayed: boolean;
 }
 
-export type Outcome = Omit<OperationResult, 'replayed'>;
+export type Outcome = Omit<OperationResult, 'replayed'> & {
+  /**
+   * The answer depends on state that may still change (e.g. debit before its reserve exists):
+   * it is returned but NOT stored, so a later retry is evaluated again.
+   */
+  transient?: boolean;
+};
 
 export function payloadHash(payload: unknown): string {
   return createHash('sha256').update(canonicalJson(payload)).digest('hex');
@@ -70,13 +76,17 @@ export async function runIdempotent(
     }
 
     const outcome = await fn(client);
+    if (outcome.transient) {
+      await client.query('DELETE FROM idempotency_keys WHERE key = $1', [op.key]);
+      return { httpStatus: outcome.httpStatus, body: outcome.body, replayed: false };
+    }
     await client.query(
       `UPDATE idempotency_keys
          SET status = 'COMPLETED', http_status = $2, response = $3, updated_at = now()
        WHERE key = $1`,
       [op.key, outcome.httpStatus, JSON.stringify(outcome.body)],
     );
-    return { ...outcome, replayed: false };
+    return { httpStatus: outcome.httpStatus, body: outcome.body, replayed: false };
   });
 }
 
