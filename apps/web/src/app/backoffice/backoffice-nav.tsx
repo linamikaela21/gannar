@@ -21,11 +21,14 @@ export function BackofficeNav({ user }: Readonly<{ user: BackofficeUser }>) {
   );
 }
 
-export function Forbidden() {
+export function Forbidden({ user }: Readonly<{ user: BackofficeUser }>) {
   return (
-    <main>
-      <h1>Acceso denegado</h1>
-      <p>Tu usuario no tiene el rol necesario para esta sección.</p>
-    </main>
+    <>
+      <BackofficeNav user={user} />
+      <main>
+        <h1>Acceso denegado</h1>
+        <p>Tu usuario no tiene el rol necesario para esta sección.</p>
+      </main>
+    </>
   );
 }

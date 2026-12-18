@@ -2,7 +2,14 @@ import 'server-only';
 import { Auth0Client } from '@auth0/nextjs-auth0/server';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { authMode, hasRole, isRole, rolesFromClaims, type Role } from './backoffice-roles';
+import {
+  authMode,
+  hasRole,
+  isRole,
+  rolesFromClaims,
+  sessionClaims,
+  type Role,
+} from './backoffice-roles';
 
 /** Cookie used only with AUTH_MODE=test (E2E): holds the role picked on the fake login page. */
 export const TEST_ROLE_COOKIE = 'gannar_test_role';
@@ -16,7 +23,16 @@ const g = globalThis as typeof globalThis & { __gannarAuth0?: Auth0Client };
 
 /** Created on first use: reads AUTH0_DOMAIN, AUTH0_CLIENT_ID, AUTH0_CLIENT_SECRET, AUTH0_SECRET, APP_BASE_URL. */
 export function getAuth0(): Auth0Client {
-  g.__gannarAuth0 ??= new Auth0Client({ signInReturnToPath: '/backoffice' });
+  g.__gannarAuth0 ??= new Auth0Client({
+    signInReturnToPath: '/backoffice',
+    // Without this hook the SDK strips the custom roles claim from the session.
+    beforeSessionSaved: (session) => {
+      return Promise.resolve({
+        ...session,
+        user: { ...sessionClaims(session.user), sub: session.user.sub },
+      });
+    },
+  });
   return g.__gannarAuth0;
 }
 

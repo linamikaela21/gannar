@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROLES_CLAIM, authMode, hasRole, rolesFromClaims } from './backoffice-roles';
+import { ROLES_CLAIM, authMode, hasRole, rolesFromClaims, sessionClaims } from './backoffice-roles';
 
 describe('rolesFromClaims', () => {
   it('reads the known roles from the namespaced custom claim', () => {
@@ -43,5 +43,29 @@ describe('authMode', () => {
 
   it('refuses the test mode in production', () => {
     expect(() => authMode({ AUTH_MODE: 'test', VERCEL_ENV: 'production' })).toThrow(/production/);
+  });
+});
+
+describe('sessionClaims', () => {
+  // The Auth0 SDK drops non-standard claims from the session unless we keep them explicitly.
+  it('keeps the default profile claims and the roles claim, drops the rest', () => {
+    const claims = {
+      sub: 'auth0|1',
+      name: 'Ana',
+      email: 'ana@example.com',
+      [ROLES_CLAIM]: ['OPERATOR'],
+      iss: 'https://tenant.auth0.com/',
+      nonce: 'x',
+    };
+    expect(sessionClaims(claims)).toEqual({
+      sub: 'auth0|1',
+      name: 'Ana',
+      email: 'ana@example.com',
+      [ROLES_CLAIM]: ['OPERATOR'],
+    });
+  });
+
+  it('works when the roles claim is missing', () => {
+    expect(sessionClaims({ sub: 'auth0|1' })).toEqual({ sub: 'auth0|1' });
   });
 });

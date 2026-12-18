@@ -24,6 +24,8 @@ test('OPERATOR enters the back office but not the admin area', async ({ page }) 
 
   await page.goto('/backoffice/admin');
   await expect(page.getByRole('heading', { name: 'Acceso denegado' })).toBeVisible();
+  // A user without the role must still be able to leave the session.
+  await expect(page.getByRole('link', { name: 'Cerrar sesión' })).toBeVisible();
 
   const me = await page.request.get('/api/admin/me');
   expect(me.status()).toBe(200);

@@ -1,3 +1,5 @@
+import { filterDefaultIdTokenClaims } from '@auth0/nextjs-auth0/server';
+
 /** Custom claim written by the Auth0 post-login Action (namespaced, as Auth0 requires). */
 export const ROLES_CLAIM = 'https://gannar.app/roles';
 
@@ -17,6 +19,16 @@ export function isRole(value: unknown): value is Role {
 export function rolesFromClaims(claims: Record<string, unknown> | undefined): Role[] {
   const raw = claims?.[ROLES_CLAIM];
   return Array.isArray(raw) ? raw.filter(isRole) : [];
+}
+
+/**
+ * Claims stored in the session cookie: the SDK's default profile claims plus the roles claim,
+ * which the SDK would otherwise drop (it keeps only standard claims unless told otherwise).
+ */
+export function sessionClaims(claims: Record<string, unknown>): Record<string, unknown> {
+  const kept: Record<string, unknown> = { ...filterDefaultIdTokenClaims(claims) };
+  if (ROLES_CLAIM in claims) kept[ROLES_CLAIM] = claims[ROLES_CLAIM];
+  return kept;
 }
 
 export function hasRole(roles: readonly Role[], required: Role): boolean {
