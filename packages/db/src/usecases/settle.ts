@@ -37,7 +37,11 @@ interface InboxRow {
   result: 'WON' | 'LOST';
   payout: string;
   status: SettlementStatus;
+  attempts: number;
 }
+
+/** A result whose reserve never arrives is moved to FAILED (dead letter) after this many tries. */
+export const MAX_SETTLEMENT_ATTEMPTS = 20;
 
 /** Retry delay grows 1, 2, 4 … s, capped at 60 s. */
 const BACKOFF = `now() + make_interval(secs => least(60, power(2, attempts)))`;
@@ -62,7 +66,7 @@ export async function processSettlement(
     const wallet = await lockPlayer(client, playerId);
     const bet = wallet ? await lockBet(client, reserveId) : undefined;
     const { rows } = await client.query<InboxRow>(
-      `SELECT player_id, result, payout, status FROM settlement_inbox
+      `SELECT player_id, result, payout, status, attempts FROM settlement_inbox
         WHERE reserve_id = $1 FOR UPDATE`,
       [reserveId],
     );
@@ -84,7 +88,12 @@ export async function processSettlement(
       return error ? { status, detail: error } : { status };
     };
 
-    if (!bet) return finish('PENDING', 'UNKNOWN_RESERVE: the reserve has not been received');
+    if (!bet) {
+      const reason = 'UNKNOWN_RESERVE: the reserve has not been received';
+      return row.attempts + 1 >= MAX_SETTLEMENT_ATTEMPTS
+        ? finish('FAILED', `${reason} after ${String(MAX_SETTLEMENT_ATTEMPTS)} attempts`)
+        : finish('PENDING', reason);
+    }
     if (bet.playerId !== row.player_id) {
       return finish('FAILED', `PLAYER_MISMATCH: bet belongs to ${bet.playerId}`);
     }

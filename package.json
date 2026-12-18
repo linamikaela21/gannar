@@ -23,7 +23,8 @@
     "test:e2e": "playwright test",
     "build": "npm run build -w @gannar/web",
     "verify:ledger": "node --env-file-if-exists=.env --import tsx packages/db/src/cli/verify-ledger.ts",
-    "db:migrate": "node --env-file-if-exists=.env --import tsx packages/db/src/cli/migrate.ts"
+    "db:migrate": "node --env-file-if-exists=.env --import tsx packages/db/src/cli/migrate.ts",
+    "worker": "npm run start -w @gannar/worker"
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs}": [
