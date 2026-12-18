@@ -24,6 +24,8 @@ export default defineConfig({
           url: `http://localhost:${String(PORT)}/api/health`,
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
+          // Back office E2E log in through the role picker instead of Auth0.
+          env: { AUTH_MODE: 'test' },
         },
       }),
 });
