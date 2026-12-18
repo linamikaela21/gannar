@@ -9,7 +9,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="es">
-      <body>{children}</body>
+      {/*
+        Browser extensions (ColorZilla, Grammarly, ...) add attributes to <body> before React
+        hydrates. suppressHydrationWarning only applies to this element's own attributes, one
+        level deep: mismatches inside the app are still reported.
+      */}
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
 }

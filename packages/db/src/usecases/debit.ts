@@ -49,6 +49,12 @@ async function apply(client: pg.PoolClient, d: DebitRequest): Promise<Outcome> {
     liabilityRelease: '0',
   });
   await setBetStatus(client, d.reserveId, t.next);
+  // A result that arrived early becomes processable now (lock order: player -> bet -> inbox).
+  await client.query(
+    `UPDATE settlement_inbox SET status = 'PENDING', next_attempt_at = now()
+      WHERE reserve_id = $1 AND status = 'WAITING_DEBIT'`,
+    [d.reserveId],
+  );
   return {
     httpStatus: 200,
     body: { reserveId: d.reserveId, status: t.next, balance: after },
