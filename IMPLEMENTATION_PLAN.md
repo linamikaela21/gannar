@@ -2,7 +2,7 @@
 
 > Estado vivo. Leyenda: `[ ]` pendiente · `[~]` en curso · `[x]` hecho y verificado.
 >
-> **Avance:** C1 [x] · C2 [x] · C3 [ ]
+> **Avance:** C1 [x] · C2 [x] · C3 [x] · C4 [ ]
 
 ## Context
 
