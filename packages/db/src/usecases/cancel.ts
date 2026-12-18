@@ -1,6 +1,7 @@
 import { cancelRequestSchema, transition, type CancelRequest } from '@gannar/core';
 import type pg from 'pg';
 import { applyMovement, lockBet, lockPlayer, setBetStatus } from '../bets';
+import { releaseExposure } from '../exposure';
 import { runIdempotent, validationError, type OperationResult, type Outcome } from '../idempotency';
 
 /**
@@ -66,6 +67,7 @@ async function apply(client: pg.PoolClient, c: CancelRequest): Promise<Outcome> 
           reservedDelta: '0',
           liabilityRelease: bet.liability,
         });
+  await releaseExposure(client, bet.exposureClaims);
   await setBetStatus(client, c.reserveId, t.next);
   return { httpStatus: 200, body: { reserveId: c.reserveId, status: t.next, balance: after } };
 }

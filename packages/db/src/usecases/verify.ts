@@ -17,7 +17,8 @@ export interface LedgerReport {
  *  - balances are never negative,
  *  - each wallet equals what its ledger entries add up to,
  *  - no reserve has the same kind of movement twice (no double charge / payout),
- *  - reserved money and open liability match the open bets.
+ *  - reserved money and open liability match the open bets,
+ *  - exposure counters equal the claims of the open bets.
  * Used by the integration tests and after every load test.
  */
 export async function verifyLedger(pool: pg.Pool): Promise<LedgerReport> {
@@ -87,6 +88,26 @@ export async function verifyLedger(pool: pg.Pool): Promise<LedgerReport> {
   );
   for (const r of open.rows) {
     violations.push({ type: 'OPEN_BETS_MISMATCH', playerId: r.id, detail: r.detail });
+  }
+
+  const exposure = await pool.query<{ scope: string; scope_key: string; detail: string }>(
+    `WITH claims AS (
+       SELECT c->>'scope' AS scope, c->>'key' AS scope_key, SUM((c->>'amount')::numeric) AS claimed
+         FROM bets, jsonb_array_elements(exposure_claims) c
+        WHERE status IN ('RESERVED','DEBITED')
+        GROUP BY 1, 2),
+     shards AS (
+       SELECT scope, scope_key, SUM(used) AS used FROM exposure_shards GROUP BY 1, 2)
+     SELECT COALESCE(s.scope, c.scope) AS scope, COALESCE(s.scope_key, c.scope_key) AS scope_key,
+            format('shards %s vs open bet claims %s', COALESCE(s.used,0), COALESCE(c.claimed,0)) AS detail
+       FROM shards s FULL JOIN claims c ON c.scope = s.scope AND c.scope_key = s.scope_key
+      WHERE COALESCE(s.used, 0) <> COALESCE(c.claimed, 0)`,
+  );
+  for (const r of exposure.rows) {
+    violations.push({
+      type: 'EXPOSURE_MISMATCH',
+      detail: `${r.scope}:${r.scope_key} ${r.detail}`,
+    });
   }
 
   return { ok: violations.length === 0, violations };

@@ -1,5 +1,6 @@
 import type { BetStatus } from '@gannar/core';
 import type pg from 'pg';
+import type { ExposureClaim } from './exposure';
 
 export interface LockedBet {
   reserveId: string;
@@ -8,6 +9,7 @@ export interface LockedBet {
   potentialPayout: string;
   liability: string;
   status: BetStatus;
+  exposureClaims: ExposureClaim[];
 }
 
 export interface WalletRow {
@@ -38,8 +40,9 @@ export async function lockBet(
     potential_payout: string;
     liability: string;
     status: BetStatus;
+    exposure_claims: ExposureClaim[];
   }>(
-    `SELECT reserve_id, player_id, stake, potential_payout, liability, status
+    `SELECT reserve_id, player_id, stake, potential_payout, liability, status, exposure_claims
        FROM bets WHERE reserve_id = $1 FOR UPDATE`,
     [reserveId],
   );
@@ -52,6 +55,7 @@ export async function lockBet(
       potentialPayout: r.potential_payout,
       liability: r.liability,
       status: r.status,
+      exposureClaims: r.exposure_claims,
     }
   );
 }

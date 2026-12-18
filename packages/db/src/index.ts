@@ -6,3 +6,5 @@ export * from './usecases/reserve';
 export * from './usecases/debit';
 export * from './usecases/cancel';
 export * from './usecases/verify';
+export * from './exposure';
+export * from './config';

@@ -153,6 +153,21 @@ describe('verifyLedger', () => {
     expect(await verifyLedger(db.pool)).toEqual({ ok: true, violations: [] });
   });
 
+  it('detects exposure counters that do not match the open bets', async () => {
+    const p = await newPlayer();
+    await reserve(db.pool, bet(p, 'R-v1'));
+    await db.pool.query(
+      `UPDATE exposure_shards SET used = used + 5 WHERE scope = 'event' AND scope_key = 'E-1' AND shard = 0`,
+    );
+    const report = await verifyLedger(db.pool);
+    expect(report.violations).toContainEqual(
+      expect.objectContaining({ type: 'EXPOSURE_MISMATCH' }),
+    );
+    await db.pool.query(
+      `UPDATE exposure_shards SET used = used - 5 WHERE scope = 'event' AND scope_key = 'E-1' AND shard = 0`,
+    );
+  });
+
   it('detects a balance that does not match the ledger', async () => {
     const p = await newPlayer();
     await db.pool.query('UPDATE players SET available = available + 1 WHERE id = $1', [p]);
