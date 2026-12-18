@@ -44,6 +44,14 @@ export function Badge({
   return <span className={`g-badge g-badge--${tone}`}>{children}</span>;
 }
 
+/** Message block (rounded rectangle, centered, wraps long text). */
+export function Alert({
+  tone = 'neutral',
+  children,
+}: Readonly<{ tone?: Tone; children?: ReactNode }>) {
+  return <p className={`g-alert g-alert--${tone}`}>{children}</p>;
+}
+
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
   id: string;
   label: ReactNode;

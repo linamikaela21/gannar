@@ -287,3 +287,34 @@ a {
   justify-content: space-between;
   gap: 0.5rem;
 }
+
+/* Alert: message block, unlike the pill-shaped Badge it wraps and centers long text */
+.g-alert {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--g-radius);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.g-alert--neutral {
+  background: var(--g-surface-2);
+  color: var(--g-text);
+}
+.g-alert--success {
+  border-color: rgb(59 191 87 / 35%);
+  background: rgb(59 191 87 / 15%);
+  color: var(--g-success);
+}
+.g-alert--warning {
+  border-color: rgb(255 179 0 / 35%);
+  background: rgb(255 179 0 / 15%);
+  color: var(--g-warning);
+}
+.g-alert--danger {
+  border-color: rgb(229 26 42 / 35%);
+  background: rgb(229 26 42 / 15%);
+  color: var(--g-danger-text);
+}

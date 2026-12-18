@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Badge, Button, Card, DataTable, Field, Logo } from './index';
+import { Alert, Badge, Button, Card, DataTable, Field, Logo } from './index';
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 
@@ -126,4 +126,15 @@ describe('DataTable', () => {
       '<td colspan="2" class="g-table__empty">sin jugadores</td>',
     );
   });
+});
+
+describe('Alert', () => {
+  it.each(['neutral', 'success', 'warning', 'danger'] as const)(
+    'renders a %s message block',
+    (tone) => {
+      expect(html(<Alert tone={tone}>Hola</Alert>)).toBe(
+        `<p class="g-alert g-alert--${tone}">Hola</p>`,
+      );
+    },
+  );
 });

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { Match, Selection } from '@gannar/core';
-import { Badge, Button, Card, Field, Logo, type Tone } from '@/components/ui';
+import { Alert, Badge, Button, Card, Field, Logo, type Tone } from '@/components/ui';
+import { rejectionMessage } from './player-messages';
 import type { PlaceBetResult, PlayerSummary, PlayerView } from '@/server/player-bff';
 
 const OUTCOME_LABEL = { HOME: 'Local', DRAW: 'Empate', AWAY: 'Visitante' } as const;
@@ -151,7 +152,7 @@ export function PlayerFront() {
       } else {
         setMessage({
           tone: 'danger',
-          text: `Apuesta rechazada: ${res.reason ?? ''} (${res.reasonCode ?? ''})`,
+          text: `Apuesta rechazada. ${rejectionMessage(res.reasonCode)}`,
         });
       }
       await refresh(playerId);
@@ -166,7 +167,7 @@ export function PlayerFront() {
       setMessage(
         res.status === 'SETTLED_WON'
           ? { tone: 'success', text: `¡Ganaste! Cobrás USD ${res.payout}` }
-          : { tone: 'neutral', text: 'Apuesta perdida' },
+          : { tone: 'danger', text: 'Apuesta perdida' },
       );
       await refresh(playerId);
     });
@@ -281,7 +282,7 @@ export function PlayerFront() {
           </Card>
 
           <div role="status" aria-live="polite">
-            {message && <Badge tone={message.tone}>{message.text}</Badge>}
+            {message && <Alert tone={message.tone}>{message.text}</Alert>}
           </div>
         </aside>
 
@@ -329,7 +330,9 @@ export function PlayerFront() {
                               Finalizar partido
                             </Button>
                           ) : (
-                            <span className="g-muted">{a.reasonCode ?? ''}</span>
+                            <span className="g-muted">
+                              {a.status === 'REJECTED' ? rejectionMessage(a.reasonCode) : ''}
+                            </span>
                           )}
                         </td>
                       </tr>
