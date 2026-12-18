@@ -7,3 +7,4 @@ export * from './risk-config';
 export * from './risk/types';
 export * from './risk/engine';
 export * from './config-diff';
+export * from './fixtures';
