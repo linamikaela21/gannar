@@ -22,6 +22,7 @@ import {
   readExposure,
   type ExposureTarget,
 } from '../exposure';
+import { recordDecision, type DecisionLimit } from '../decisions';
 import { runIdempotent, validationError, type OperationResult, type Outcome } from '../idempotency';
 
 interface PlayerRow {
@@ -41,6 +42,7 @@ const SCOPE_REASON = {
 } as const;
 
 export async function reserve(pool: pg.Pool, raw: unknown): Promise<OperationResult> {
+  const t0 = performance.now();
   const parsed = reserveRequestSchema.safeParse(raw);
   if (!parsed.success) return validationError(parsed.error.issues);
   const r = parsed.data;
@@ -52,7 +54,7 @@ export async function reserve(pool: pg.Pool, raw: unknown): Promise<OperationRes
   return runIdempotent(
     pool,
     { key: `reserve:${r.reserveId}`, operation: 'reserve', reserveId: r.reserveId, payload: r },
-    (client) => decide(client, r),
+    (client) => decide(client, r, t0),
   );
 }
 
@@ -67,12 +69,13 @@ function targetsFor(
   });
 }
 
-async function decide(client: pg.PoolClient, r: ReserveRequest): Promise<Outcome> {
+async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Promise<Outcome> {
   const stake = parseMoney(r.stake);
   const payout = parseMoney(r.potentialPayout);
   const liability = payout > stake ? payout - stake : 0n;
   const odds = r.selections.map((s) => parseOdds(s.odds));
   const now = new Date();
+  const timer = phaseTimer();
 
   // 1. Lock the wallet row: serialises every money decision for this player
   //    (reserve, debit, cancel and settle all take this lock first).
@@ -82,11 +85,45 @@ async function decide(client: pg.PoolClient, r: ReserveRequest): Promise<Outcome
     [r.playerId],
   );
   const player = rows[0];
-  if (!player) return rejected(r, 'UNKNOWN_PLAYER', `Player ${r.playerId} does not exist`);
+  timer.mark('lockMs');
 
   // 2. Configuration in force for this transaction.
   const { version, config } = await loadCurrentConfig(client);
   const targets = targetsFor(r, config.limits);
+  timer.mark('configMs');
+
+  const decision = {
+    reserveId: r.reserveId,
+    playerId: r.playerId,
+    configVersion: version,
+    exposure: { liability: formatMoney(liability) } as Record<string, unknown>,
+    limits: [] as DecisionLimit[],
+  };
+  const record = async (
+    outcome: 'ACCEPTED' | 'REJECTED',
+    reasonCode: string | null,
+    reason: string | null,
+    score: RiskScore | null,
+  ): Promise<number> => {
+    timer.mark('writeMs');
+    return recordDecision(client, {
+      ...decision,
+      outcome,
+      reasonCode,
+      reason,
+      score: score?.score ?? null,
+      level: score?.level ?? null,
+      signals: score?.signals ?? {},
+      timings: timer.timings,
+      latencyMs: performance.now() - t0,
+    });
+  };
+
+  if (!player) {
+    const reason = `Player ${r.playerId} does not exist`;
+    const id = await record('REJECTED', 'UNKNOWN_PLAYER', reason, null);
+    return rejected(r, 'UNKNOWN_PLAYER', reason, id);
+  }
 
   // 3. Behaviour score (pure) from the locked counters and a snapshot of house exposure.
   const exposure = await readExposure(client, targets);
@@ -119,14 +156,27 @@ async function decide(client: pg.PoolClient, r: ReserveRequest): Promise<Outcome
     now,
     config.signals.velocityWindowSec,
   );
+  decision.exposure = {
+    liability: formatMoney(liability),
+    playerOpenLiability: player.open_liability,
+    scopes: Object.fromEntries(
+      targets.map((t) => [
+        `${t.scope}:${t.key}`,
+        formatMoney(exposure.get(`${t.scope}|${t.key}`) ?? 0n),
+      ]),
+    ),
+  };
+  timer.mark('scoreMs');
 
   const reject = async (code: string, reason: string): Promise<Outcome> => {
     await updateCounters(client, r.playerId, score, window, null, false);
     await insertBet(client, r, liability, 'REJECTED', code, [], config.reservationTtlSec);
+    const id = await record('REJECTED', code, reason, score);
     return rejected(
       r,
       code,
       reason,
+      id,
       { available: player.available, reserved: player.reserved },
       score,
       version,
@@ -161,6 +211,8 @@ async function decide(client: pg.PoolClient, r: ReserveRequest): Promise<Outcome
 
   // 5. Hard limits (always), tightened by the level factor.
   const limits = evaluateLimits(input, score, config);
+  decision.limits = [...limits.checks];
+  timer.mark('limitsMs');
   if (limits.failed) {
     const f = limits.failed;
     return reject(f.code, `${f.code}: observed ${f.observed}, limit ${f.limit} (${score.level})`);
@@ -175,14 +227,17 @@ async function decide(client: pg.PoolClient, r: ReserveRequest): Promise<Outcome
     config.exposureShards,
     preferredShard(r.playerId, config.exposureShards),
   );
+  timer.mark('exposureMs');
+  decision.limits.push(...exposureChecks(targets, exposure, liability, claim.ok ? null : claim));
   if (!claim.ok) {
     await client.query('ROLLBACK TO SAVEPOINT exposure');
     return reject(
       SCOPE_REASON[claim.scope],
-      `${claim.scope} ${claim.key} cannot take ${formatMoney(liability)} more (limit ${claim.limit}, ${String(config.exposureShards)} shards of ${claim.perShardCap})`,
+      `${claim.scope} ${claim.key} cannot take ${formatMoney(liability)} more (limit ${claim.limit})`,
     );
   }
   await client.query('RELEASE SAVEPOINT exposure');
+  decision.exposure = { ...decision.exposure, claims: claim.claims };
 
   // 7. Accept: move the stake to reserved and record everything.
   const updated = await client.query<{ available: string; reserved: string }>(
@@ -209,14 +264,54 @@ async function decide(client: pg.PoolClient, r: ReserveRequest): Promise<Outcome
      VALUES ($1, $2, 'RESERVE', $3, $4, $5, $6)`,
     [r.playerId, r.reserveId, r.stake, after.available, after.reserved, `reserve:${r.reserveId}`],
   );
+  const decisionId = await record('ACCEPTED', null, null, score);
 
   return {
     httpStatus: 200,
     body: {
       reserveId: r.reserveId,
       status: 'ACCEPTED',
+      decisionId,
       balance: { available: after.available, reserved: after.reserved },
       risk: { score: score.score, level: score.level, configVersion: version },
+    },
+  };
+}
+
+/** One check per exposure scope type (the worst key), for the decision explanation. */
+function exposureChecks(
+  targets: readonly ExposureTarget[],
+  current: Map<string, bigint>,
+  liability: bigint,
+  failed: { scope: string; key: string } | null,
+): DecisionLimit[] {
+  return (['event', 'market', 'global'] as const).map((scope) => {
+    const ofScope = targets.filter((t) => t.scope === scope);
+    const worst = ofScope.reduce<ExposureTarget | undefined>((acc, t) => {
+      const v = current.get(`${t.scope}|${t.key}`) ?? 0n;
+      const best = acc ? (current.get(`${acc.scope}|${acc.key}`) ?? 0n) : -1n;
+      return v > best ? t : acc;
+    }, undefined);
+    const t = (failed && ofScope.find((x) => x.key === failed.key)) ?? worst;
+    const observed = (t ? (current.get(`${t.scope}|${t.key}`) ?? 0n) : 0n) + liability;
+    return {
+      code: SCOPE_REASON[scope],
+      passed: failed?.scope !== scope,
+      limit: t ? formatMoney(t.limit) : '0.00',
+      observed: formatMoney(observed),
+    };
+  });
+}
+
+function phaseTimer(): { mark: (phase: string) => void; timings: Record<string, number> } {
+  const timings: Record<string, number> = {};
+  let last = performance.now();
+  return {
+    timings,
+    mark(phase) {
+      const now = performance.now();
+      timings[phase] = Math.round((now - last) * 1000) / 1000;
+      last = now;
     },
   };
 }
@@ -285,6 +380,7 @@ function rejected(
   r: ReserveRequest,
   reasonCode: string,
   reason: string,
+  decisionId: number,
   balance?: { available: string; reserved: string },
   score?: RiskScore,
   configVersion?: number,
@@ -296,6 +392,7 @@ function rejected(
       status: 'REJECTED',
       reasonCode,
       reason,
+      decisionId,
       ...(balance ? { balance } : {}),
       ...(score ? { risk: { score: score.score, level: score.level, configVersion } } : {}),
     },

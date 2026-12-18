@@ -8,3 +8,4 @@ export * from './usecases/cancel';
 export * from './usecases/verify';
 export * from './exposure';
 export * from './config';
+export * from './decisions';
