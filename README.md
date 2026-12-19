@@ -2,16 +2,16 @@
 
 Servicio que decide en tiempo real si acepta una apuesta (riesgo + límites) y mantiene los saldos consistentes, con front del jugador y back office.
 
-| Entregable                 | Dónde                                                                                                                |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| App en producción (HTTPS)  | <https://gannar.vercel.app> (front) · `/backoffice` (back office) · `/api/health?deep=1`                             |
-| Decisiones de arquitectura | [docs/adr/](docs/adr/README.md) (ADR-1…7)                                                                            |
-| Diagramas                  | [arquitectura](docs/diagrams/architecture.md) · [flujo de una apuesta](docs/diagrams/bet-lifecycle.md)               |
-| Pruebas de carga           | [Resultados](#pruebas-de-carga) · scripts en [load/k6/](load/k6/) · salidas crudas en [load/results/](load/results/) |
-| Endpoints de la API        | [docs/api.md](docs/api.md)                                                                                           |
-| Costos estimados en AWS    | [docs/aws-costs.md](docs/aws-costs.md)                                                                               |
-| Uso de IA                  | [AI.md](AI.md)                                                                                                       |
-| Guion del video            | [docs/video-script.md](docs/video-script.md)                                                                         |
+| Entregable                 | Dónde                                                                                                                                              |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App en producción (HTTPS)  | <https://gannar.vercel.app> (front) · `/backoffice` (back office) · `/api/health?deep=1`                                                           |
+| Decisiones de arquitectura | [docs/adr/](docs/adr/README.md) (ADR-1…7)                                                                                                          |
+| Diagramas                  | [arquitectura](docs/diagrams/architecture.md) · [flujo de una apuesta](docs/diagrams/bet-lifecycle.md) · [producción en AWS](docs/diagrams/aws.md) |
+| Pruebas de carga           | [Resultados](#pruebas-de-carga) · scripts en [load/k6/](load/k6/) · salidas crudas en [load/results/](load/results/)                               |
+| Endpoints de la API        | Swagger UI en [`/docs`](https://gannar.vercel.app/docs) · spec OpenAPI en `/api/openapi.json` ([fuente](apps/web/src/server/openapi.ts))           |
+| Costos estimados en AWS    | [docs/aws-costs.md](docs/aws-costs.md)                                                                                                             |
+| Uso de IA                  | [AI.md](AI.md)                                                                                                                                     |
+| Guion del video            | [docs/video-script.md](docs/video-script.md)                                                                                                       |
 
 ## Cómo funciona (resumen)
 
@@ -83,6 +83,7 @@ Logs: web y worker escriben una línea JSON por evento en stdout; el nivel se co
    | `DATABASE_URL`                                                           | URL _pooled_ de Neon                    |
    | `PROVIDER_API_KEY_SHA256`                                                | hash que imprime `npm run provider:key` |
    | `WORKER_TICK_SECRET`                                                     | `openssl rand -hex 32`                  |
+   | `PLAYER_SESSION_SECRET`                                                  | `openssl rand -hex 32`                  |
    | `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_SECRET` | los de tu tenant Auth0                  |
    | `APP_BASE_URL`                                                           | `https://<tu-proyecto>.vercel.app`      |
 
@@ -113,7 +114,7 @@ Escenarios k6 en [load/k6/](load/k6/), ejecutados contra un stack local parecido
 
 **Producción** (corrida corta y controlada, 60 s a 50 RPS contra <https://gannar.vercel.app>, Vercel Hobby + Neon Free; escenario `uniform`): [3.001 reservas](load/results/prod-uniform-50rps.txt), mediana 204 ms, p95 248 ms, 0 % errores, sin 5xx; `verify:ledger` contra Neon tras la corrida: ok, sin violaciones. No se buscó el techo en producción para no agotar las cuotas del plan gratuito.
 
-**Lectura honesta:** en esta máquina **no se alcanzaron los 1.000 RPS sostenidos**; el techo medido fue ~250 req/s con latencias altas bajo saturación. Lo que sí se sostuvo en todas las corridas es la corrección financiera: ningún saldo negativo, ningún cobro o pago duplicado, ningún límite de exposición superado y reintentos que siempre devuelven la respuesta original (`retry_mismatch = 0`). El cuello de botella medido es CPU de Node (~3 ms por petición en Next.js, todo el stack en un solo equipo junto a k6) y la contención en el scope global, que se mitigó con 64 shards globales y una cola por jugador en proceso con backpressure (`429`). En AWS se escala horizontalmente la capa web (ver [docs/aws-costs.md](docs/aws-costs.md)).
+**Lectura honesta:** en esta máquina **no se alcanzaron los 1.000 RPS sostenidos**; el techo medido fue ~250 req/s con latencias altas bajo saturación. Lo que sí se sostuvo en todas las corridas es la corrección financiera: ningún saldo negativo, ningún cobro o pago duplicado, ningún límite de exposición superado y reintentos que siempre devuelven la respuesta original (`retry_mismatch = 0`). El cuello de botella medido es CPU de Node (~3 ms por petición en Next.js, todo el stack en un solo equipo junto a k6) y la contención en el scope global, que se mitigó con 64 shards globales y una cola por jugador en proceso con backpressure (`429`). En AWS se escala horizontalmente la capa web (ver el [diagrama de AWS](docs/diagrams/aws.md) y [docs/aws-costs.md](docs/aws-costs.md)).
 
 ## Limitaciones conocidas
 

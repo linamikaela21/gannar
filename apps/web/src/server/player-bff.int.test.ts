@@ -29,7 +29,7 @@ const pick = (m: Match, outcome = m.markets[0]?.outcome ?? 'HOME') => {
 describe('demo players', () => {
   it('creates a player with the demo balance and lists it', async () => {
     const { id } = await createDemoPlayer(db.pool, 'Ana');
-    const players = await listPlayers(db.pool);
+    const players = await listPlayers(db.pool, [id]);
     expect(players[0]).toMatchObject({
       id,
       displayName: 'Ana',

@@ -13,6 +13,7 @@ const HEADERS = {
   'x-api-key': __ENV.PROVIDER_API_KEY || 'load-test-key',
 };
 
+// The provider key lifts the per-IP limit on demo player creation.
 export function createPlayers(n) {
   const ids = [];
   for (let i = 0; i < n; i++) {
@@ -20,7 +21,7 @@ export function createPlayers(n) {
       `${BASE_URL}/api/player/players`,
       JSON.stringify({ displayName: `k6 ${i}` }),
       {
-        headers: { 'content-type': 'application/json' },
+        headers: HEADERS,
       },
     );
     if (r.status === 200 || r.status === 201) ids.push(r.json('id'));

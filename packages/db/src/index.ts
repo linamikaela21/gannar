@@ -14,3 +14,4 @@ export * from './jobs';
 export * from './backoffice';
 export * from './health';
 export * from './player-gate';
+export * from './rate-limit';

@@ -60,11 +60,8 @@ const totals = { placed: 0, accepted: 0, rejected: 0, settled: 0 };
 const reasons: Record<string, number> = {};
 
 async function simulatePlayer(n: number): Promise<void> {
-  const created = await post(
-    '/api/player/players',
-    { displayName: `CLI ${profile} ${String(n)}` },
-    false,
-  );
+  // With the provider key, player creation is not rate limited per IP.
+  const created = await post('/api/player/players', { displayName: `CLI ${profile} ${String(n)}` });
   const playerId = String(created.id);
   for (let t = 0; t < ticks; t++) {
     const seed = Math.floor(Math.random() * 1e9) + 1;

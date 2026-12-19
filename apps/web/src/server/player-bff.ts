@@ -88,11 +88,14 @@ const summary = (r: PlayerRow): PlayerSummary => ({
   reserved: r.reserved,
 });
 
-export async function listPlayers(pool: pg.Pool, limit = 50): Promise<PlayerSummary[]> {
+/** The given players (the ones this browser owns), newest first. */
+export async function listPlayers(pool: pg.Pool, ids: readonly string[]): Promise<PlayerSummary[]> {
+  if (ids.length === 0) return [];
   const { rows } = await pool.query<PlayerRow>(
     `SELECT id, display_name, currency, available, reserved FROM players
-      ORDER BY created_at DESC, id LIMIT $1`,
-    [limit],
+      WHERE id = ANY($1::text[])
+      ORDER BY created_at DESC, id`,
+    [ids],
   );
   return rows.map(summary);
 }
@@ -300,22 +303,6 @@ export async function finishBet(
   }
   await processSettlement(pool, input.reserveId);
   return { status: `SETTLED_${result}`, payout };
-}
-
-/** Runs a BFF call and maps it to JSON: PlayerError → its 4xx, anything else → 503 (logged). */
-export async function playerJson(
-  work: () => Promise<unknown>,
-  log: (e: Record<string, unknown>) => void,
-): Promise<Response> {
-  try {
-    return Response.json(await work());
-  } catch (err) {
-    if (err instanceof PlayerError) {
-      return Response.json({ error: err.message }, { status: err.status });
-    }
-    log({ level: 'error', msg: 'player bff failed', error: String(err) });
-    return Response.json({ error: 'Servicio no disponible, reintentá' }, { status: 503 });
-  }
 }
 
 /** Parses a JSON body, turning malformed input into a 400 PlayerError. */

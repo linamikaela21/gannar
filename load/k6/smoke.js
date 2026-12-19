@@ -28,7 +28,11 @@ export function setup() {
     `${BASE_URL}/api/player/players`,
     JSON.stringify({ displayName: 'k6 smoke' }),
     {
-      headers: { 'content-type': 'application/json' },
+      // The provider key lifts the per-IP limit on demo player creation.
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': __ENV.PROVIDER_API_KEY || 'load-test-key',
+      },
     },
   );
   check(res, { 'player created': (r) => r.status === 200 || r.status === 201 });

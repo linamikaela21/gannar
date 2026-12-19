@@ -1,14 +1,11 @@
-import { createDemoPlayer, listPlayers, playerJson, readJson } from '@/server/player-bff';
-import { getPool, log } from '@/server/runtime';
+import { playerRoute } from '@/server/player-route';
 
-export function GET(): Promise<Response> {
-  return playerJson(() => listPlayers(getPool()), log);
+/** The players this browser created (session cookie). */
+export function GET(request: Request): Promise<Response> {
+  return playerRoute({ kind: 'list' }, request);
 }
 
+/** Creates a demo player and adds it to this browser's session (rate limited per IP). */
 export function POST(request: Request): Promise<Response> {
-  return playerJson(async () => {
-    const body = await readJson<{ displayName?: unknown }>(request);
-    const name = typeof body.displayName === 'string' ? body.displayName.slice(0, 60) : undefined;
-    return createDemoPlayer(getPool(), name);
-  }, log);
+  return playerRoute({ kind: 'create' }, request);
 }

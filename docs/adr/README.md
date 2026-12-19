@@ -12,4 +12,4 @@ Cada ADR registra una decisión con su contexto, las alternativas descartadas y 
 | [ADR-6](0006-sharded-exposure-counters.md)         | Contadores de exposición fragmentados (shards) y orden fijo de locks       | Aceptada |
 | [ADR-7](0007-no-demo-reset.md)                     | Sin reset de datos de demo                                                 | Aceptada |
 
-Diagramas: [arquitectura](../diagrams/architecture.md) · [flujo de una apuesta](../diagrams/bet-lifecycle.md).
+Diagramas: [arquitectura](../diagrams/architecture.md) · [flujo de una apuesta](../diagrams/bet-lifecycle.md) · [producción en AWS](../diagrams/aws.md).

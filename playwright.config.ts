@@ -25,7 +25,8 @@ export default defineConfig({
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
           // Back office E2E log in through the role picker instead of Auth0.
-          env: { AUTH_MODE: 'test' },
+          // Specs create a fresh player each: lift the per-IP limit for repeated local runs.
+          env: { AUTH_MODE: 'test', PLAYER_CREATE_LIMIT_PER_HOUR: '1000' },
         },
       }),
 });
