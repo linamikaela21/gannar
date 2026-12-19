@@ -1,7 +1,5 @@
 # Uso de IA
 
-> Este documento lo debe revisar y completar la autora: describe el proceso según el historial del repo y el plan, pero las valoraciones personales (qué aportó, qué no) son suyas.
-
 ## 1. Decisiones técnicas y alternativas descartadas
 
 | Decisión                                                   | Alternativa descartada                                                    | Motivo                                                                                                                                                                                                                                                                                               | ADR                                                         |
@@ -45,3 +43,12 @@ Se trabajó con **Claude Code** (agente en VS Code) como par de programación du
 - **Análisis estático obligatorio:** TypeScript strict, ESLint strict-type-checked, Prettier; hooks de git y CI.
 - **Pruebas de carga con k6** seguidas de chequeos SQL y `verify:ledger`: 0 saldos negativos, 0 pagos duplicados, exposición dentro de los límites, reintentos con respuesta idéntica.
 - **Revisión humana** de cada commit antes del push.
+
+## 4. Reflexión personal
+
+- **Qué me aportó:** la IA agilizó todo el proceso: planificar, programar, testear y documentar. No sentí que perdiera tiempo con ella. El momento más costoso fue un error importante en el que estuvo unos 40 minutos depurando hasta encontrar la causa.
+- **Cómo la usé para decidir:** le pedí explícitamente que me preguntara antes de tomar cualquier decisión del proyecto. Ante cada decisión le pedí que me explicara qué pasaría con cada alternativa. Ella recomendaba una opción y la justificaba; la decisión final fue siempre mía.
+- **Decisiones que tomé yo:**
+  - **Auth0** para manejar usuarios y roles del back office.
+  - **Vercel + Neon** para el despliegue, en lugar de AWS: no tenía créditos de AWS. La arquitectura en AWS queda como propuesta en [docs/aws-costs.md](docs/aws-costs.md).
+  - **Simplicidad como criterio general:** le pedí que la solución fuera lo más simple posible mientras cumpliera la consigna.
