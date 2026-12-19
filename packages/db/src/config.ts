@@ -1,6 +1,7 @@
 import {
   diffConfig,
   exposureShardsFor,
+  parseMoney,
   riskConfigSchema,
   type ConfigChange,
   type RiskConfig,
@@ -36,6 +37,17 @@ export async function loadCurrentConfig(db: pg.PoolClient | pg.Pool): Promise<Ve
   return cached;
 }
 
+/**
+ * Cross-field rules checked when publishing only. Versions already stored keep loading (the
+ * schema stays as it was), so a past version never stops reserves from working.
+ */
+function consistencyErrors(config: RiskConfig): string[] {
+  const { minStake, maxStake } = config.limits;
+  return parseMoney(minStake) > parseMoney(maxStake)
+    ? [`limits: minStake ${minStake} is above maxStake ${maxStake} (every bet would be rejected)`]
+    : [];
+}
+
 export type PublishResult = { ok: true; version: number } | { ok: false; errors: string[] };
 
 /**
@@ -54,6 +66,7 @@ export async function publishRiskConfig(
   if (!parsed.success) {
     errors.push(...parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
   }
+  if (parsed.success) errors.push(...consistencyErrors(parsed.data));
   if (errors.length > 0 || !parsed.success) return { ok: false, errors };
 
   return withTransaction(pool, async (client) => {

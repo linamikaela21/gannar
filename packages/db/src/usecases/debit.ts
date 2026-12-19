@@ -30,11 +30,17 @@ async function apply(client: pg.PoolClient, d: DebitRequest): Promise<Outcome> {
     httpStatus: 409,
     body: { error, message, reserveId: d.reserveId, betStatus: bet.status },
   });
+  // A wrong player or amount is a mistake in this request, not a state of the bet: it changes
+  // nothing and is not memoised, so it cannot burn the debit of the reserve for the right one.
+  const mistake = (error: string, message: string): Outcome => ({
+    ...conflict(error, message),
+    transient: true,
+  });
   if (bet.playerId !== d.playerId)
-    return conflict('PLAYER_MISMATCH', 'Reserve belongs to another player');
+    return mistake('PLAYER_MISMATCH', 'Reserve belongs to another player');
   if (bet.status === 'REJECTED') return conflict('RESERVE_REJECTED', 'The reserve was rejected');
   if (parseMoney(d.amount) !== parseMoney(bet.stake)) {
-    return conflict('AMOUNT_MISMATCH', `Reserved stake is ${bet.stake}`);
+    return mistake('AMOUNT_MISMATCH', `Reserved stake is ${bet.stake}`);
   }
   const t = transition(bet.status, 'DEBIT');
   if (!t.ok) return conflict('INVALID_TRANSITION', `Cannot debit a ${bet.status} bet`);

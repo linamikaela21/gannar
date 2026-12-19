@@ -126,3 +126,45 @@ describe('versioned risk configuration', () => {
     expect(last.nextBefore).toBeNull();
   });
 });
+
+describe('inconsistent limits', () => {
+  it('refuses to publish a minimum stake above the maximum (it would reject every bet)', async () => {
+    const c = structuredClone(DEFAULT_RISK_CONFIG);
+    c.limits.minStake = '100.00';
+    c.limits.maxStake = '50.00';
+    const res = await publishRiskConfig(db.pool, { config: c, changedBy: 'op', reason: 'typo' });
+    expect(res).toEqual({
+      ok: false,
+      errors: [expect.stringMatching(/minStake.*maxStake/) as unknown],
+    });
+    const equal = structuredClone(DEFAULT_RISK_CONFIG);
+    equal.limits.minStake = '50.00';
+    equal.limits.maxStake = '50.00';
+    const ok = await publishRiskConfig(db.pool, { config: equal, changedBy: 'op', reason: 'edge' });
+    expect(ok.ok).toBe(true);
+    await publishRiskConfig(db.pool, {
+      config: DEFAULT_RISK_CONFIG,
+      changedBy: 'op',
+      reason: 'restore',
+    });
+  });
+
+  it('a version stored before the check still loads (the rule only guards publishing)', async () => {
+    const c = structuredClone(DEFAULT_RISK_CONFIG);
+    c.limits.minStake = '100.00';
+    c.limits.maxStake = '50.00';
+    await db.pool.query(
+      `INSERT INTO risk_config_versions (version, config, changed_by, reason)
+       SELECT MAX(version) + 1, $1, 'legacy', 'legacy' FROM risk_config_versions`,
+      [JSON.stringify(c)],
+    );
+    await expect(loadCurrentConfig(db.pool)).resolves.toMatchObject({
+      config: { limits: { minStake: '100.00' } },
+    });
+    await publishRiskConfig(db.pool, {
+      config: DEFAULT_RISK_CONFIG,
+      changedBy: 'op',
+      reason: 'restore',
+    });
+  });
+});

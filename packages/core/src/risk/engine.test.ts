@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseOdds } from '../money';
 import { DEFAULT_RISK_CONFIG, type RiskConfig } from '../risk-config';
-import { evaluateLimits, nextEwma, nextWindow, scoreRisk } from './engine';
+import { evaluateLimits, levelFor, nextEwma, nextWindow, scoreRisk } from './engine';
 import type { RiskInput } from './types';
 
 const NOW = new Date('2026-12-18T12:00:00Z');
@@ -239,6 +239,103 @@ describe('evaluateLimits — hard limits are independent of the score', () => {
       'ODDS_ABOVE_MAX',
       'PLAYER_LIABILITY',
     ]);
+  });
+});
+
+describe('evaluateLimits — exact boundaries (at the limit passes, one unit past it fails)', () => {
+  /** Same as the default, with room in the player liability so payout cases isolate their check. */
+  const roomy: RiskConfig = {
+    ...cfg,
+    limits: { ...cfg.limits, playerLiability: '100000.00' },
+  };
+  const odds = (o: string) => [parseOdds(o)];
+  const cases: [string, RiskInput, RiskInput, RiskConfig][] = [
+    [
+      'STAKE_BELOW_MIN',
+      input({ stake: 100n, potentialPayout: 250n, liability: 150n }),
+      input({ stake: 99n, potentialPayout: 247n, liability: 148n }),
+      cfg,
+    ],
+    [
+      'STAKE_ABOVE_MAX',
+      input({ stake: 500_000n, potentialPayout: 1_000_000n, liability: 500_000n, odds: odds('2') }),
+      input({ stake: 500_001n, potentialPayout: 1_000_002n, liability: 500_001n, odds: odds('2') }),
+      cfg,
+    ],
+    [
+      'PAYOUT_ABOVE_MAX',
+      input({
+        stake: 100_000n,
+        potentialPayout: 5_000_000n,
+        liability: 4_900_000n,
+        odds: odds('50'),
+      }),
+      input({
+        stake: 100_000n,
+        potentialPayout: 5_000_001n,
+        liability: 4_900_001n,
+        odds: odds('50.0001'),
+      }),
+      roomy,
+    ],
+    [
+      'ODDS_ABOVE_MAX',
+      input({ stake: 100n, potentialPayout: 50_000n, liability: 49_900n, odds: odds('500') }),
+      input({ stake: 100n, potentialPayout: 50_000n, liability: 49_900n, odds: odds('500.0001') }),
+      cfg,
+    ],
+    [
+      'PLAYER_LIABILITY',
+      input({}, { openLiability: 1_997_000n }), // + 30.00 = 20000.00 exactly
+      input({}, { openLiability: 1_997_001n }),
+      cfg,
+    ],
+  ];
+
+  it.each(cases)('%s', (code, atLimit, past, config) => {
+    const ok = evaluateLimits(atLimit, { ...scoreRisk(atLimit, config), level: 'LOW' }, config);
+    expect(ok.passed).toBe(true);
+    const ko = evaluateLimits(past, { ...scoreRisk(past, config), level: 'LOW' }, config);
+    expect(ko.failed?.code).toBe(code);
+  });
+
+  it('CRITICAL caps scale exactly (10 % applied to the cent)', () => {
+    const cap = 50_000n;
+    const at = input({ stake: cap, potentialPayout: cap * 2n, liability: cap });
+    expect(evaluateLimits(at, { ...scoreRisk(at, cfg), level: 'CRITICAL' }, cfg).passed).toBe(true);
+    const over = input({ stake: cap + 1n, potentialPayout: (cap + 1n) * 2n, liability: cap + 1n });
+    expect(
+      evaluateLimits(over, { ...scoreRisk(over, cfg), level: 'CRITICAL' }, cfg).failed?.code,
+    ).toBe('STAKE_ABOVE_MAX');
+  });
+});
+
+describe('levelFor — thresholds are inclusive', () => {
+  it.each([
+    [0, 'LOW'],
+    [19, 'LOW'],
+    [20, 'MEDIUM'],
+    [39, 'MEDIUM'],
+    [40, 'HIGH'],
+    [59, 'HIGH'],
+    [60, 'CRITICAL'],
+    [100, 'CRITICAL'],
+  ] as const)('score %i -> %s', (score, level) => {
+    expect(levelFor(score, cfg)).toBe(level);
+  });
+
+  it('every signal saturated scores exactly 100, never more', () => {
+    const i = input(
+      {
+        stake: 500_000n,
+        potentialPayout: 5_000_000n,
+        liability: 4_500_000n,
+        liveSelections: 1,
+        house: { maxEventExposure: 25_000_000n, globalExposure: 500_000_000n },
+      },
+      { openLiability: 2_000_000n, windowCount: 50, windowStartedAt: NOW, stakeEwma: 100n },
+    );
+    expect(scoreRisk(i, cfg)).toMatchObject({ score: 100, level: 'CRITICAL' });
   });
 });
 

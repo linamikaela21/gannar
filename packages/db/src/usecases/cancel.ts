@@ -23,7 +23,25 @@ export async function cancel(pool: pg.Pool, raw: unknown): Promise<OperationResu
 async function apply(client: pg.PoolClient, c: CancelRequest): Promise<Outcome> {
   const wallet = await lockPlayer(client, c.playerId);
   const bet = wallet ? await lockBet(client, c.reserveId) : undefined;
+  // A wrong playerId changes nothing, so it is not memoised: the right cancel can still follow.
+  const playerMismatch = (): Outcome => ({
+    httpStatus: 409,
+    body: {
+      error: 'PLAYER_MISMATCH',
+      message: 'Reserve belongs to another player',
+      reserveId: c.reserveId,
+    },
+    transient: true,
+  });
   if (!bet) {
+    // Unknown player: the reserve may still exist (for its real owner). Never answer CANCELLED
+    // nor leave a tombstone for a bet that stays open.
+    if (!wallet) {
+      const existing = await client.query('SELECT 1 FROM bets WHERE reserve_id = $1', [
+        c.reserveId,
+      ]);
+      if (existing.rowCount !== 0) return playerMismatch();
+    }
     await client.query(
       `INSERT INTO cancel_tombstones (reserve_id, player_id) VALUES ($1, $2)
        ON CONFLICT (reserve_id) DO NOTHING`,
@@ -42,8 +60,7 @@ async function apply(client: pg.PoolClient, c: CancelRequest): Promise<Outcome> 
     httpStatus: 409,
     body: { error, message, reserveId: c.reserveId, betStatus: bet.status },
   });
-  if (bet.playerId !== c.playerId)
-    return conflict('PLAYER_MISMATCH', 'Reserve belongs to another player');
+  if (bet.playerId !== c.playerId) return playerMismatch();
   const t = transition(bet.status, 'CANCEL');
   if (!t.ok) return conflict('INVALID_TRANSITION', `Cannot cancel a ${bet.status} bet`);
 
