@@ -71,8 +71,9 @@ export async function publishRiskConfig(
         ],
       };
     }
-    const globalNow = current && exposureShardsFor(current.config, 'global');
-    if (globalNow !== undefined && globalNow !== exposureShardsFor(parsed.data, 'global')) {
+    // No previous version (bootstrap): nothing to strand, any shard count is allowed.
+    const globalNow = current ? exposureShardsFor(current.config, 'global') : undefined;
+    if (globalNow != null && globalNow !== exposureShardsFor(parsed.data, 'global')) {
       return {
         ok: false as const,
         errors: [`globalExposureShards cannot change at runtime (current ${String(globalNow)})`],

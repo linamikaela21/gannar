@@ -66,6 +66,29 @@ describe('versioned risk configuration', () => {
     expect(JSON.stringify(pub)).toContain('globalExposureShards cannot change at runtime');
   });
 
+  it('accepts the very first publish when no version exists yet', async () => {
+    const empty = await createTestDb(30);
+    try {
+      // The table is append-only by trigger; disable triggers on one session to simulate bootstrap.
+      const admin = await empty.pool.connect();
+      try {
+        await admin.query("SET session_replication_role = 'replica'");
+        await admin.query('DELETE FROM risk_config_versions');
+      } finally {
+        await admin.query('RESET session_replication_role');
+        admin.release();
+      }
+      const pub = await publishRiskConfig(empty.pool, {
+        config: { ...withStake('10.00'), globalExposureShards: 32 },
+        changedBy: 'op',
+        reason: 'bootstrap',
+      });
+      expect(pub).toMatchObject({ ok: true, version: 1 });
+    } finally {
+      await empty.close();
+    }
+  });
+
   it('requires a reason and an author', async () => {
     const pub = await publishRiskConfig(db.pool, {
       config: withStake('11.00'),
