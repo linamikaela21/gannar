@@ -167,6 +167,30 @@ AI.md debe documentar explícitamente:
 
 Al salir de plan mode: guardar en memoria la preferencia de commits (formato `tipo: short english description`, ≤ 20 archivos, pocos commits).
 
+## Correcciones posteriores a la code review
+
+La auditoría de código sobre el commit `82a78bc` dejó correcciones pendientes. Orden acordado con la autora:
+
+| #   | Corrección                                                                                          | Origen                | Estado                    |
+| --- | --------------------------------------------------------------------------------------------------- | --------------------- | ------------------------- |
+| 1   | Cuotas tomadas de la oferta del servidor y resultado del partido sorteado y guardado en el servidor | C-1                   | Hecho (`0210d2b`)         |
+| 2   | Reflexión personal en AI.md                                                                         | H-4                   | Hecho (`5441465`)         |
+| 3   | Aislamiento de jugadores de la demo (sesión firmada) y rate limiting                                | H-2                   | Pendiente                 |
+| 4   | Diagrama de la arquitectura en AWS                                                                  | H-3                   | Pendiente                 |
+| 5   | Prueba de 20.000 resultados por minuto de punta a punta y p99 en todos los reportes                 | H-5                   | Pendiente                 |
+| 6   | **Partidos con horario simulado** (ver abajo)                                                       | Decisión de la autora | Pendiente, después de 3–5 |
+
+### Corrección pendiente: partidos con horario simulado
+
+Hoy un partido de la demo termina cuando un jugador toca "Finalizar partido", y ese clic lo cierra para todos; "en vivo" es solo una etiqueta (`isLive`) que suma puntos al score. No se parece a la realidad, donde el partido tiene horario y termina para todos cuando pasa el tiempo.
+
+La IA recomendó dejarlo como estaba y documentarlo. La autora decidió hacer el cambio:
+
+- Los partidos pasan a una tabla con hora de inicio y duración corta (por ejemplo, 3 minutos).
+- El estado sale de la hora del servidor: **por empezar** (mercados previos al partido abiertos), **en vivo** (solo mercados en vivo, con límites más estrictos) y **terminado** (sin apuestas).
+- Al terminar, el worker sortea el resultado y liquida todas las apuestas del partido. Se elimina el botón "Finalizar partido".
+- Ciclos TDD previstos: estado del partido según la hora (unit); rechazo de apuestas previas después del inicio y de cualquier apuesta después del final (int); liquidación automática al terminar, una sola vez (int); front y E2E sin el botón.
+
 ## Archivos críticos
 
 `packages/core/src/{money,bet-state,risk/engine,schemas}.ts` · `packages/db/migrations/*.sql` · `packages/db/src/usecases/{reserve,debit,settle,cancel}.ts` · `packages/db/src/exposure.ts` · `packages/db/src/jobs/{settlements,expirations}.ts` · `apps/web/app/api/provider/*/route.ts` · `apps/worker/src/main.ts` · `load/k6/*.js`
