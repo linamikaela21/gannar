@@ -2,7 +2,7 @@
 
 > Estado vivo. Leyenda: `[ ]` pendiente · `[~]` en curso · `[x]` hecho y verificado.
 >
-> **Avance:** C1 [x] · C2 [x] · C3 [x] · C4 [x] · C5 [x] · C6 [x] · C7 [x] · C8 [x] · C9 [x] · C10 [x] · C11 [x] · C12 [x] · C13 [x] · C14 [x] · C15 [x] · C16 [x] · C17 [x] · C18 [x] · C19 [x] · C20 [x] · C21 [x]
+> **Avance:** C1 [x] · C2 [x] · C3 [x] · C4 [x] · C5 [x] · C6 [x] · C7 [x] · C8 [x] · C9 [x] · C10 [x] · C11 [x] · C12 [x] · C13 [x] · C14 [x] · C15 [x] · C16 [x] · C17 [x] · C18 [x] · C19 [x] · C20 [x] · C21 [x] · C22 [~] · C23 [x]
 
 ## Context
 
