@@ -2,7 +2,24 @@
 
 Servicio que decide en tiempo real si acepta una apuesta (riesgo + límites) y mantiene los saldos consistentes, con front del jugador y back office.
 
-> README en construcción: arquitectura, ADRs, pruebas de carga y uso de IA se agregan al final del plan (ver [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
+| Entregable                 | Dónde                                                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| App en producción (HTTPS)  | `https://<URL-de-produccion>` (front) · `/backoffice` (back office) · `/api/health?deep=1`                           |
+| Decisiones de arquitectura | [docs/adr/](docs/adr/README.md) (ADR-1…7)                                                                            |
+| Diagramas                  | [arquitectura](docs/diagrams/architecture.md) · [flujo de una apuesta](docs/diagrams/bet-lifecycle.md)               |
+| Pruebas de carga           | [Resultados](#pruebas-de-carga) · scripts en [load/k6/](load/k6/) · salidas crudas en [load/results/](load/results/) |
+| Costos estimados en AWS    | [docs/aws-costs.md](docs/aws-costs.md)                                                                               |
+| Uso de IA                  | [AI.md](AI.md)                                                                                                       |
+| Guion del video            | [docs/video-script.md](docs/video-script.md)                                                                         |
+
+## Cómo funciona (resumen)
+
+- **El proveedor** llama a `POST /api/provider/{reserve,debit,settle,cancel}` con una API key (guardada como SHA-256, comparación en tiempo constante).
+- **`reserve`** decide en una sola transacción de Postgres: idempotencia por `reserveId` + hash del payload, lock del jugador, score de riesgo 0–100 (nivel LOW/MEDIUM/HIGH/CRITICAL), hard limits (saldo, stake, cuota, payout, liability por jugador/evento/mercado/global) y reserva de fondos y exposición. Cada decisión queda registrada con su motivo, señales, límites evaluados y la versión de reglas usada.
+- **`settle`** se persiste antes de responder (`202`) en `settlement_inbox` y lo aplica un worker con `SKIP LOCKED` + leases; si llega antes del `debit`, espera. Nunca se paga dos veces.
+- **Saldos** en `NUMERIC` con `CHECK ≥ 0` y un **ledger append-only** (un trigger bloquea UPDATE/DELETE). `npm run verify:ledger` comprueba que el ledger y los saldos cuadran.
+- **Reglas** versionadas y editables desde el back office (sin deploy); la siguiente apuesta usa la nueva versión.
+- **Stack:** Next.js 16 (front, back office, API) · Postgres (Neon en producción) · worker Node · Auth0 · Vercel. Detalle y alternativas descartadas en los [ADRs](docs/adr/README.md).
 
 ## Requisitos
 
@@ -74,3 +91,30 @@ Logs: web y worker escriben una línea JSON por evento en stdout; el nivel se co
 6. **Worker** (Vercel no mantiene procesos): en [cron-job.org](https://cron-job.org) crea un job cada 1 minuto a `POST https://<tu-proyecto>.vercel.app/api/internal/worker/tick` con el header `Authorization: Bearer <WORKER_TICK_SECRET>`. Además, cada settle/debit se procesa en el momento con `after()`; el cron es el respaldo durable.
 7. **Comprobar**: `https://<tu-proyecto>.vercel.app/api/health?deep=1` debe responder `"status":"ok"`.
 8. **Prueba de carga** (opcional): guarda la clave en texto plano como secret `PROVIDER_API_KEY` del repo (_Settings → Secrets and variables → Actions_) y lanza _Actions → Load test_.
+
+## Calidad y tests
+
+- **Unitarios** (Vitest, `packages/core`): dinero en centavos `bigint`, máquina de estados completa, schemas, motor de riesgo y límites.
+- **Integración** (Vitest contra Postgres real en Docker, `packages/db`): idempotencia con peticiones concurrentes, saldo insuficiente bajo concurrencia, exposición con cientos de reservas simultáneas sobre el mismo evento, settle antes del debit, worker que cae a mitad de lote sin doble pago, cambios de reglas.
+- **E2E** (Playwright): apuesta aceptada/rechazada/liquidada, acceso por rol al back office, jugadores y decisiones, editor de reglas, simulador.
+- **CI** (GitHub Actions): formato, lint, typecheck, unitarios, integración, E2E y build en cada push.
+
+## Pruebas de carga
+
+Escenarios k6 en [load/k6/](load/k6/), ejecutados contra un stack local parecido a producción (`docker compose --profile stack up -d --build`: Postgres + N réplicas web + nginx + worker) con `bash load/run-local.sh <escenario>`. Tras cada corrida el script verifica la consistencia (saldos negativos, pagos duplicados, exposición vs. límite, `verify:ledger`). Solo se publican resultados reales; las salidas completas están en [load/results/](load/results/).
+
+| Corrida (local)                                                              | Tráfico real logrado | p95 reserve | Errores                                   | Consistencia                                                                             |
+| ---------------------------------------------------------------------------- | -------------------- | ----------- | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [uniform, baja carga](load/results/local-uniform.txt)                        | ~64 req/s            | 35 ms       | 0 %                                       | —                                                                                        |
+| [uniform, 8 shards](load/results/local-uniform-shards8-pool4.txt)            | ~229 req/s           | 3,75 s      | 0 %                                       | —                                                                                        |
+| [uniform, 64 shards globales](load/results/local-uniform-shards64-pool4.txt) | ~246 req/s           | 2,2 s       | 0 %                                       | `verify:ledger` ok, 0 saldos negativos, 0 pagos dobles                                   |
+| [reserve objetivo 1.000 RPS](load/results/local-reserve-1000rps.txt)         | ~140 req/s           | 32 s        | 0,89 % (sin 5xx; 429 por jugador ocupado) | `verify:ledger` ok, 0 saldos negativos, 0 pagos dobles, exposición máx. 97.200 / 250.000 |
+
+**Lectura honesta:** en esta máquina **no se alcanzaron los 1.000 RPS sostenidos**; el techo medido fue ~250 req/s con latencias altas bajo saturación. Lo que sí se sostuvo en todas las corridas es la corrección financiera: ningún saldo negativo, ningún cobro o pago duplicado, ningún límite de exposición superado y reintentos que siempre devuelven la respuesta original (`retry_mismatch = 0`). El cuello de botella medido es CPU de Node (~3 ms por petición en Next.js, todo el stack en un solo equipo junto a k6) y la contención en el scope global, que se mitigó con 64 shards globales y una cola por jugador en proceso con backpressure (`429`). En AWS se escala horizontalmente la capa web (ver [docs/aws-costs.md](docs/aws-costs.md)).
+
+## Limitaciones conocidas
+
+- 1.000 RPS sostenidos no se demostraron en local (ver arriba).
+- En producción (Vercel Hobby + Neon Free) el worker corre con `after()` y un cron externo cada minuto: una liquidación sin tráfico posterior puede tardar hasta ~1 min ([ADR-3](docs/adr/0003-durable-settlement-without-worker.md)).
+- Sin reset de datos de demo: el ledger es la prueba de consistencia; para una demo limpia se crean jugadores nuevos ([ADR-7](docs/adr/0007-no-demo-reset.md)).
+- Los pesos y umbrales del motor de riesgo son supuestos razonables para la prueba, no calibrados con datos reales ([ADR-5](docs/adr/0005-risk-engine-and-versioned-config.md)).
