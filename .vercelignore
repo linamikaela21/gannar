@@ -1,0 +1,13 @@
+# Secrets never leave this machine (Vercel injects its own environment variables).
+.env
+.env.*
+!.env.example
+.neon
+# Local artifacts: not needed to build the app.
+node_modules
+**/.next
+playwright-report
+test-results
+load/results
+coverage
+*.log

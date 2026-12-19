@@ -12,3 +12,4 @@ test-results/
 *.log
 load/results/raw/
 next-env.d.ts
+.neon
