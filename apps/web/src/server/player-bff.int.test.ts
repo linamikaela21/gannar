@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { betResult, generateMatches, matchResult, OUTCOMES, type Match } from '@gannar/core';
+import { generateMatches, type Match } from '@gannar/core';
 import { verifyLedger } from '@gannar/db';
 import { createTestDb, type TestDb } from '@gannar/db/testing';
 import {
@@ -88,36 +88,94 @@ describe('placeBet', () => {
   });
 });
 
+describe('placeBet: server-side offers (C-1)', () => {
+  it('prices the bet with the offered odds, not the odds sent by the client', async () => {
+    const { id } = await createDemoPlayer(db.pool);
+    const offered = pick(m1);
+    const res = await placeBet(db.pool, {
+      playerId: id,
+      stake: '20.00',
+      selections: [{ ...offered, odds: '499.00', isLive: !offered.isLive }],
+    });
+    expect(res.status).toBe('ACCEPTED');
+    const bet = (await getPlayerView(db.pool, id)).activity[0];
+    expect(Number(bet?.potentialPayout)).toBeCloseTo(
+      Math.floor(20 * Number(offered.odds) * 100) / 100,
+      2,
+    );
+    expect(bet?.selections[0]).toMatchObject({ odds: offered.odds, isLive: offered.isLive });
+  });
+
+  it('rejects events or markets that are not offered', async () => {
+    const { id } = await createDemoPlayer(db.pool);
+    const bad = [
+      { eventId: 'any-event-i-choose', market: '1X2:HOME', odds: '2.00', isLive: false },
+      { eventId: m1.eventId, market: '1X2:OVER', odds: '2.00', isLive: false },
+    ];
+    for (const sel of bad) {
+      await expect(
+        placeBet(db.pool, { playerId: id, stake: '1.00', selections: [sel] }),
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    expect((await getPlayerView(db.pool, id)).activity).toEqual([]);
+  });
+});
+
+const storedOutcome = async (eventId: string) =>
+  (
+    await db.pool.query<{ outcome: string }>(
+      'SELECT outcome FROM demo_event_results WHERE event_id = $1',
+      [eventId],
+    )
+  ).rows[0]?.outcome;
+
 describe('finishBet', () => {
-  it.each(['WON', 'LOST'] as const)(
-    'settles a %s bet with the fixed match result',
-    async (want) => {
-      const { id } = await createDemoPlayer(db.pool);
-      const right = matchResult(m1.eventId);
-      const outcome = want === 'WON' ? right : (OUTCOMES.find((o) => o !== right) ?? 'HOME');
-      const sel = [pick(m1, outcome)];
-      expect(betResult(sel)).toBe(want);
-      const placed = await placeBet(db.pool, { playerId: id, stake: '10.00', selections: sel });
+  it('draws and stores the match result once, then settles against it', async () => {
+    const [m] = generateMatches(4040) as [Match];
+    const a = await createDemoPlayer(db.pool);
+    const b = await createDemoPlayer(db.pool);
+    const pa = await placeBet(db.pool, { playerId: a.id, stake: '10.00', selections: [pick(m)] });
+    const pb = await placeBet(db.pool, {
+      playerId: b.id,
+      stake: '10.00',
+      selections: [pick(m, 'AWAY')],
+    });
+    expect(await storedOutcome(m.eventId)).toBeUndefined();
 
-      const done = await finishBet(db.pool, { playerId: id, reserveId: placed.reserveId });
+    const da = await finishBet(db.pool, { playerId: a.id, reserveId: pa.reserveId });
+    const outcome = await storedOutcome(m.eventId);
+    const db_ = await finishBet(db.pool, { playerId: b.id, reserveId: pb.reserveId });
 
-      const view = await getPlayerView(db.pool, id);
-      const bet = view.activity[0];
-      expect(done.status).toBe(`SETTLED_${want}`);
-      expect(bet?.status).toBe(`SETTLED_${want}`);
-      if (want === 'WON') {
-        expect(bet?.payout).toBe(bet?.potentialPayout);
-        expect(Number(view.available)).toBeCloseTo(990 + Number(bet?.potentialPayout), 2);
-      } else {
-        expect(view.available).toBe('990.00');
-      }
+    expect(await storedOutcome(m.eventId)).toBe(outcome);
+    expect(da.status).toBe(outcome === 'HOME' ? 'SETTLED_WON' : 'SETTLED_LOST');
+    expect(db_.status).toBe(outcome === 'AWAY' ? 'SETTLED_WON' : 'SETTLED_LOST');
 
-      // Finishing twice is harmless (idempotent settle, money moves once).
-      await finishBet(db.pool, { playerId: id, reserveId: placed.reserveId });
-      expect((await getPlayerView(db.pool, id)).available).toBe(view.available);
-      expect((await verifyLedger(db.pool)).violations).toEqual([]);
-    },
-  );
+    const view = await getPlayerView(db.pool, a.id);
+    const bet = view.activity[0];
+    expect(bet?.status).toBe(da.status);
+    if (da.status === 'SETTLED_WON') {
+      expect(bet?.payout).toBe(bet?.potentialPayout);
+      expect(Number(view.available)).toBeCloseTo(990 + Number(bet?.potentialPayout), 2);
+    } else {
+      expect(view.available).toBe('990.00');
+    }
+
+    // Finishing twice is harmless (idempotent settle, money moves once).
+    await finishBet(db.pool, { playerId: a.id, reserveId: pa.reserveId });
+    expect((await getPlayerView(db.pool, a.id)).available).toBe(view.available);
+    expect((await verifyLedger(db.pool)).violations).toEqual([]);
+  });
+
+  it('refuses new bets on a match that already finished', async () => {
+    const [m] = generateMatches(5050) as [Match];
+    const { id } = await createDemoPlayer(db.pool);
+    const placed = await placeBet(db.pool, { playerId: id, stake: '1.00', selections: [pick(m)] });
+    await finishBet(db.pool, { playerId: id, reserveId: placed.reserveId });
+
+    await expect(
+      placeBet(db.pool, { playerId: id, stake: '1.00', selections: [pick(m)] }),
+    ).rejects.toMatchObject({ status: 409 });
+  });
 
   it("refuses another player's bet or a bet that is not open", async () => {
     const a = await createDemoPlayer(db.pool);

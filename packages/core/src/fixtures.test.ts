@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { betResult, generateMatches, matchResult, OUTCOMES } from './fixtures';
+import {
+  betResult,
+  drawOutcome,
+  findOffer,
+  generateMatches,
+  matchResult,
+  OUTCOMES,
+} from './fixtures';
 import { isOdds } from './money';
 
 describe('generateMatches', () => {
@@ -54,5 +61,52 @@ describe('matchResult / betResult', () => {
     expect(betResult([hit(a.eventId), hit(b.eventId)])).toBe('WON');
     expect(betResult([hit(a.eventId), miss(b.eventId)])).toBe('LOST');
     expect(betResult([miss(a.eventId)])).toBe('LOST');
+  });
+});
+
+describe('findOffer', () => {
+  it('resolves an offered market to the server odds and live flag', () => {
+    const [m] = generateMatches(77);
+    if (!m) throw new Error('fixture');
+    const k = m.markets[1];
+    if (!k) throw new Error('fixture');
+    expect(findOffer(m.eventId, k.market)).toEqual({
+      eventId: m.eventId,
+      market: k.market,
+      odds: k.odds,
+      isLive: m.isLive,
+    });
+  });
+
+  it('returns undefined for unknown events or markets', () => {
+    expect(findOffer('any-event-i-choose', '1X2:HOME')).toBeUndefined();
+    expect(findOffer('ev-77-6', '1X2:HOME')).toBeUndefined();
+    expect(findOffer('ev-0-0', '1X2:HOME')).toBeUndefined();
+    expect(findOffer('ev-77-0', '1X2:OVER')).toBeUndefined();
+    expect(findOffer('ev-07-0', '1X2:HOME')).toBeUndefined();
+  });
+});
+
+describe('drawOutcome', () => {
+  it('maps a uniform draw to the outcomes weighted by their implied probability', () => {
+    const [m] = generateMatches(5);
+    if (!m) throw new Error('fixture');
+    expect(drawOutcome(m, 0)).toBe('HOME');
+    expect(drawOutcome(m, 0.999999)).toBe('AWAY');
+    const counts = { HOME: 0, DRAW: 0, AWAY: 0 };
+    for (let i = 0; i < 1000; i++) counts[drawOutcome(m, (i + 0.5) / 1000)]++;
+    const weights = m.markets.map((k) => 1 / Number(k.odds));
+    const total = weights.reduce((a, b) => a + b, 0);
+    m.markets.forEach((k, i) => {
+      expect(counts[k.outcome] / 1000).toBeCloseTo((weights[i] ?? 0) / total, 1);
+    });
+  });
+});
+
+describe('betResult with a result source', () => {
+  it('uses the given resolver instead of the fixed hash', () => {
+    const sel = [{ eventId: 'e1', market: '1X2:DRAW' }];
+    expect(betResult(sel, () => 'DRAW')).toBe('WON');
+    expect(betResult(sel, () => 'HOME')).toBe('LOST');
   });
 });

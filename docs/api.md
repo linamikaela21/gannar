@@ -91,6 +91,11 @@ Público, sin autenticación (jugadores de demo). Usa los mismos casos de uso qu
 | `POST /api/player/bets`                    | Apuesta: `{ "playerId", "stake", "selections": [...] }` → reserve + debit |
 | `POST /api/player/bets/{reserveId}/finish` | Finaliza el partido y liquida la apuesta. Body: `{ "playerId" }`          |
 
+El servidor no confía en el cliente para el precio ni el resultado:
+
+- De cada selección solo usa `eventId` y `market`; la cuota y `isLive` salen de la oferta generada en el servidor. Un evento o mercado que no se ofreció → `400`.
+- El resultado de un partido se sortea en el servidor (ponderado por las cuotas) la primera vez que se finaliza una apuesta sobre él, y queda guardado en `demo_event_results`. Desde ese momento el partido está terminado: apostar sobre él → `409`.
+
 ## API del back office
 
 Requiere sesión de Auth0 con rol (cookie del navegador). Sin sesión → `401`; con rol insuficiente → `403`.

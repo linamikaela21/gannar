@@ -1,10 +1,13 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
   betResult,
   computePayout,
+  drawOutcome,
+  findMatch,
+  findOffer,
   formatMoney,
   isMoney,
-  isOdds,
+  type MatchOutcome,
   parseMoney,
   parseOdds,
   type Selection,
@@ -149,7 +152,8 @@ export async function getPlayerView(
 export interface PlaceBetInput {
   playerId: string;
   stake: string;
-  selections: Selection[];
+  /** Only `eventId` and `market` are used: odds and `isLive` always come from the server offer. */
+  selections: Partial<Selection>[];
 }
 
 export interface PlaceBetResult {
@@ -165,13 +169,18 @@ export async function placeBet(pool: pg.Pool, input: PlaceBetInput): Promise<Pla
     throw new PlayerError('Monto inválido');
   }
   if (input.selections.length === 0) throw new PlayerError('El cupón está vacío');
-  if (!input.selections.every((s) => isOdds(s.odds))) throw new PlayerError('Cuota inválida');
+  const selections = resolveSelections(input.selections);
+  const finished = await pool.query(
+    'SELECT 1 FROM demo_event_results WHERE event_id = ANY($1::text[]) LIMIT 1',
+    [selections.map((s) => s.eventId)],
+  );
+  if (finished.rowCount) throw new PlayerError('El partido ya terminó', 409);
 
   const reserveId = `web-${randomUUID()}`;
   const stake = parseMoney(input.stake);
   const potentialPayout = computePayout(
     stake,
-    input.selections.map((s) => parseOdds(s.odds)),
+    selections.map((s) => parseOdds(s.odds)),
   );
 
   const reserved = await reserve(pool, {
@@ -180,7 +189,7 @@ export async function placeBet(pool: pg.Pool, input: PlaceBetInput): Promise<Pla
     currency: CURRENCY,
     stake: formatMoney(stake),
     potentialPayout: formatMoney(potentialPayout),
-    selections: input.selections,
+    selections,
   });
   const body = reserved.body;
   if (reserved.httpStatus >= 400) {
@@ -209,9 +218,48 @@ export async function placeBet(pool: pg.Pool, input: PlaceBetInput): Promise<Pla
   };
 }
 
+/** Maps each selection to the server offer; anything not offered is a 400. */
+function resolveSelections(input: readonly Partial<Selection>[]): Selection[] {
+  return input.map((s) => {
+    const offer =
+      typeof s.eventId === 'string' && typeof s.market === 'string'
+        ? findOffer(s.eventId, s.market)
+        : undefined;
+    if (!offer) throw new PlayerError('Mercado inexistente');
+    return offer;
+  });
+}
+
 /**
- * "Finishes" the matches of a debited bet: the result comes from the fixed match results, and
- * is sent through settle + processSettlement (the same path as a provider settle).
+ * The stored result of each event, drawing (with a CSPRNG, weighted by the offered odds) and
+ * storing it for events that have none yet. Concurrent first finishes agree: ON CONFLICT keeps
+ * the first row and both read it back.
+ */
+async function eventResults(
+  pool: pg.Pool,
+  eventIds: readonly string[],
+): Promise<Map<string, MatchOutcome>> {
+  const ids = [...new Set(eventIds)];
+  const drawn = ids.map((id) => {
+    const match = findMatch(id);
+    if (!match) throw new PlayerError('Mercado inexistente');
+    return drawOutcome(match, randomInt(1_000_000) / 1_000_000);
+  });
+  await pool.query(
+    `INSERT INTO demo_event_results (event_id, outcome)
+     SELECT * FROM unnest($1::text[], $2::text[]) ON CONFLICT (event_id) DO NOTHING`,
+    [ids, drawn],
+  );
+  const { rows } = await pool.query<{ event_id: string; outcome: MatchOutcome }>(
+    'SELECT event_id, outcome FROM demo_event_results WHERE event_id = ANY($1::text[])',
+    [ids],
+  );
+  return new Map(rows.map((r) => [r.event_id, r.outcome]));
+}
+
+/**
+ * "Finishes" the matches of a debited bet: the result is the stored (or newly drawn) result of
+ * each event, sent through settle + processSettlement (the same path as a provider settle).
  */
 export async function finishBet(
   pool: pg.Pool,
@@ -235,7 +283,11 @@ export async function finishBet(
   }
   if (bet.status !== 'DEBITED') throw new PlayerError('La apuesta no está abierta', 409);
 
-  const result = betResult(bet.selections);
+  const results = await eventResults(
+    pool,
+    bet.selections.map((s) => s.eventId),
+  );
+  const result = betResult(bet.selections, (id) => results.get(id) ?? 'HOME');
   const payout = result === 'WON' ? bet.potential_payout : '0.00';
   const stored = await settle(pool, {
     reserveId: input.reserveId,
