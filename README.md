@@ -4,10 +4,11 @@ Servicio que decide en tiempo real si acepta una apuesta (riesgo + límites) y m
 
 | Entregable                 | Dónde                                                                                                                |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| App en producción (HTTPS)  | `https://<URL-de-produccion>` (front) · `/backoffice` (back office) · `/api/health?deep=1`                           |
+| App en producción (HTTPS)  | <https://gannar.vercel.app> (front) · `/backoffice` (back office) · `/api/health?deep=1`                             |
 | Decisiones de arquitectura | [docs/adr/](docs/adr/README.md) (ADR-1…7)                                                                            |
 | Diagramas                  | [arquitectura](docs/diagrams/architecture.md) · [flujo de una apuesta](docs/diagrams/bet-lifecycle.md)               |
 | Pruebas de carga           | [Resultados](#pruebas-de-carga) · scripts en [load/k6/](load/k6/) · salidas crudas en [load/results/](load/results/) |
+| Endpoints de la API        | [docs/api.md](docs/api.md)                                                                                           |
 | Costos estimados en AWS    | [docs/aws-costs.md](docs/aws-costs.md)                                                                               |
 | Uso de IA                  | [AI.md](AI.md)                                                                                                       |
 | Guion del video            | [docs/video-script.md](docs/video-script.md)                                                                         |
