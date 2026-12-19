@@ -54,7 +54,13 @@ export const riskConfigSchema = z
       payoutReference: money,
     }),
     reservationTtlSec: z.number().int().min(30).max(86_400),
+    /** Shards per event / market scope (and per global scope when the next field is absent). */
     exposureShards: z.number().int().min(1).max(64),
+    /**
+     * Shards of the global scope, which every bet touches. Optional: versions written before
+     * it existed keep `exposureShards` for global. Fixed for the life of a database.
+     */
+    globalExposureShards: z.number().int().min(1).max(256).optional(),
   })
   .refine(
     (c) =>
@@ -103,4 +109,15 @@ export const DEFAULT_RISK_CONFIG: RiskConfig = {
   },
   reservationTtlSec: 600,
   exposureShards: 8,
+  globalExposureShards: 64,
 };
+
+/** Number of exposure shards of a scope under this configuration. */
+export function exposureShardsFor(
+  config: Pick<RiskConfig, 'exposureShards' | 'globalExposureShards'>,
+  scope: 'event' | 'market' | 'global',
+): number {
+  return scope === 'global'
+    ? (config.globalExposureShards ?? config.exposureShards)
+    : config.exposureShards;
+}

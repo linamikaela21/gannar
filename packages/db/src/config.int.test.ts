@@ -59,6 +59,13 @@ describe('versioned risk configuration', () => {
     expect(JSON.stringify(pub)).toContain('exposureShards');
   });
 
+  it('refuses to change the number of global exposure shards at runtime', async () => {
+    const c = { ...withStake('10.00'), globalExposureShards: 32 };
+    const pub = await publishRiskConfig(db.pool, { config: c, changedBy: 'op', reason: 'x' });
+    expect(pub).toMatchObject({ ok: false });
+    expect(JSON.stringify(pub)).toContain('globalExposureShards cannot change at runtime');
+  });
+
   it('requires a reason and an author', async () => {
     const pub = await publishRiskConfig(db.pool, {
       config: withStake('11.00'),

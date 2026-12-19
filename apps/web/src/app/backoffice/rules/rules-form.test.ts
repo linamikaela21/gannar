@@ -12,11 +12,16 @@ describe('rule fields', () => {
       value: '15',
       kind: 'number',
     });
-    expect(fields).toHaveLength(29);
+    expect(fields).toHaveLength(30);
   });
 
-  it('marks exposureShards read only (it cannot change at runtime)', () => {
+  it('marks both shard counts read only (they cannot change at runtime)', () => {
     expect(fields.find((f) => f.path === 'exposureShards')?.readOnly).toBe(true);
+    expect(fields.find((f) => f.path === 'globalExposureShards')).toMatchObject({
+      label: 'Shards de exposición global',
+      value: '64',
+      readOnly: true,
+    });
     expect(fields.find((f) => f.path === 'limits.maxStake')?.readOnly).toBe(false);
   });
 
@@ -79,6 +84,10 @@ describe('ruleErrorText', () => {
     ['reason is required', 'Escribí el motivo del cambio.'],
     [
       'exposureShards cannot change at runtime (current 8)',
+      'Los shards de exposición no se pueden cambiar.',
+    ],
+    [
+      'globalExposureShards cannot change at runtime (current 64)',
       'Los shards de exposición no se pueden cambiar.',
     ],
     ['limits.maxStake: something odd', 'Monto máximo: valor inválido.'],

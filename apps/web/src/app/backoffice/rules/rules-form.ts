@@ -39,10 +39,11 @@ const LABELS: Record<string, string> = {
   'signals.payoutReference': 'Pago de referencia',
   reservationTtlSec: 'Vencimiento de reservas (s)',
   exposureShards: 'Shards de exposición',
+  globalExposureShards: 'Shards de exposición global',
 };
 
-/** Changing the shard count would strand exposure; the server refuses it too. */
-const READ_ONLY = new Set(['exposureShards']);
+/** Changing a shard count would strand exposure; the server refuses it too. */
+const READ_ONLY = new Set(['exposureShards', 'globalExposureShards']);
 
 function leaves(value: unknown, prefix: string, out: [string, unknown][]): [string, unknown][] {
   if (value !== null && typeof value === 'object') {
@@ -109,7 +110,7 @@ export function ruleErrorText(raw: string): string {
     return 'Los umbrales deben ser crecientes: MEDIUM < HIGH < CRITICAL.';
   }
   if (/reason is required/.test(raw)) return 'Escribí el motivo del cambio.';
-  if (/exposureShards cannot change/.test(raw)) {
+  if (/[eE]xposureShards cannot change/.test(raw)) {
     return 'Los shards de exposición no se pueden cambiar.';
   }
   const m = /^([\w.]+): (.*)$/.exec(raw);

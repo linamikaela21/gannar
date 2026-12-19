@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   cancel,
   debit,
+  gateProviderOperation,
   processSettlement,
   reserve,
   settle,
@@ -88,7 +89,12 @@ export async function handleProvider(
   }
 
   try {
-    const result = await OPERATIONS[op](deps.pool, payload);
+    // One transaction per player at a time in this process (queued in memory, not on pooled
+    // connections), with a bounded queue: beyond it the provider gets 429 and retries.
+    const playerId = (payload as { playerId?: unknown }).playerId;
+    const run = () => OPERATIONS[op](deps.pool, payload);
+    const result =
+      typeof playerId === 'string' ? await gateProviderOperation(playerId, run) : await run();
     const body = result.body;
     const reserveId =
       typeof (payload as { reserveId?: unknown }).reserveId === 'string'

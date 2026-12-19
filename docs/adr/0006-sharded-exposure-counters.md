@@ -1,7 +1,7 @@
 # ADR-6 — Contadores de exposición fragmentados (shards) y orden fijo de locks
 
 - **Estado:** Aceptada
-- **Fecha:** 2026-12-18 (revisada 2026-12-19 tras las pruebas de carga)
+- **Fecha:** 2026-12-18 (revisada 2026-12-19 tras las pruebas de carga: shards globales separados)
 
 ## Contexto
 
@@ -12,7 +12,8 @@ Un contador por scope sería una **fila caliente**: todas las apuestas toman la 
 ## Decisión
 
 - **Exposición del jugador:** columna `players.open_liability`, protegida por el lock de la fila del jugador que ya toma toda operación ([ADR-1](0001-postgres-single-source-of-truth.md)).
-- **Evento, mercado y global:** tabla `exposure_shards(scope, scope_key, shard, used)` con **N shards por scope** (8 por defecto, configurable hasta 64). Cada shard tiene un cupo `limit / N`.
+- **Evento, mercado y global:** tabla `exposure_shards(scope, scope_key, shard, used)` con **N shards por scope**. Cada shard tiene un cupo `limit / N`.
+- **N distinto por scope:** eventos y mercados usan `exposureShards` (8 por defecto, hasta 64); el scope global, que toca **toda** apuesta, usa `globalExposureShards` (64 por defecto, hasta 256). Un N alto en eventos y mercados sería contraproducente: con 64 shards el cupo de un mercado de 100.000 sería ~1.562, y cualquier apuesta grande (pago máximo 50.000) iría siempre al camino exacto, que bloquea todos los shards del scope. En el global el cupo sigue siendo amplio (5.000.000 / 64 ≈ 78.000). Las versiones de configuración anteriores a este campo no lo tienen y usan `exposureShards` también para el global, así que una base existente no cambia de comportamiento. Ninguno de los dos valores se puede cambiar en una base en uso: el servidor rechaza la publicación y el backoffice los muestra como de solo lectura.
 - **Camino rápido (sin esperas):** se toma **un** shard libre con cupo mediante `FOR UPDATE SKIP LOCKED`, preferentemente `hash(playerId) mod N`, y solo mientras ningún shard del scope supere su cupo. Como cada shard está bajo su cupo, `Σ used ≤ N × cupo ≤ límite`. Nunca espera un lock, así que no puede bloquearse.
 - **Camino exacto (fragmentación):** si ningún shard tiene cupo pero el total del scope sí admite la apuesta, se bloquean **todos** los shards del scope en orden ascendente y se reparte la liability con el total exacto. Así no se rechaza una apuesta solo porque el cupo quedó repartido.
 - **Rechazo desde el snapshot:** si `total + liability > límite`, se rechaza sin bloquear shards. Puede rechazar una apuesta que una liberación concurrente habría permitido; **nunca acepta de más**.
@@ -32,5 +33,5 @@ Un contador por scope sería una **fila caliente**: todas las apuestas toman la 
 
 - **Seguridad:** ningún scope puede superar su límite; los tests de integración lanzan 500 apuestas concurrentes sobre el mismo evento sin superar el límite ni producir deadlocks, y `verify:ledger` lo comprueba tras cada prueba de carga.
 - **Precisión:** cerca del tope se puede rechazar de más (cupo fragmentado, o rechazo desde el snapshot). Es el precio de no serializar.
-- **Rendimiento:** más shards reducen la contención en el scope global (en `load/results/` están las corridas con 8 y 64 shards). El límite real lo ponen el tiempo que cada transacción mantiene un shard y el tamaño del pool.
+- **Rendimiento:** con 8 shards globales, a 300 RPS cada reserva hacía ~0,6 rondas de claim extra por shards globales ocupados; con 64 los reintentos casi desaparecen (26.283 claims para 8.755 reservas, contra un mínimo de 3 por reserva) y la mediana bajó de 2,16 s a 1,35 s (`load/results/local-uniform-shards*-pool4.txt`). A partir de ahí el límite ya no es la contención sino la CPU de la máquina de prueba.
 - Los clientes deben tratar `429` y `503` como reintentables; ninguna de las dos respuestas tiene efectos.

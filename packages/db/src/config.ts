@@ -1,4 +1,10 @@
-import { diffConfig, riskConfigSchema, type ConfigChange, type RiskConfig } from '@gannar/core';
+import {
+  diffConfig,
+  exposureShardsFor,
+  riskConfigSchema,
+  type ConfigChange,
+  type RiskConfig,
+} from '@gannar/core';
 import type pg from 'pg';
 import { withTransaction } from './tx';
 
@@ -63,6 +69,13 @@ export async function publishRiskConfig(
         errors: [
           `exposureShards cannot change at runtime (current ${String(current.config.exposureShards)})`,
         ],
+      };
+    }
+    const globalNow = current && exposureShardsFor(current.config, 'global');
+    if (globalNow !== undefined && globalNow !== exposureShardsFor(parsed.data, 'global')) {
+      return {
+        ok: false as const,
+        errors: [`globalExposureShards cannot change at runtime (current ${String(globalNow)})`],
       };
     }
     const version = (current?.version ?? 0) + 1;

@@ -87,6 +87,39 @@ describe('settle: persisted before acknowledging', () => {
     expect(await kinds(r)).toEqual(['RESERVE', 'DEBIT', 'SETTLE_LOSS']);
   });
 
+  it('a settlement writes its effects in one round trip (worker throughput is round-trip bound)', async () => {
+    const { p, r } = await setup();
+    await settle(db.pool, won(p, r));
+    // Counts every statement sent to the database, through the pool or a checked-out client.
+    let trips = 0;
+    const counting = <T extends object>(obj: T): T =>
+      new Proxy(obj, {
+        get(target, prop) {
+          const v: unknown = Reflect.get(target, prop);
+          if (typeof v !== 'function') return v;
+          const f = v as (...a: unknown[]) => unknown;
+          if (prop === 'query') {
+            return (...a: unknown[]) => {
+              trips++;
+              return f.apply(target, a);
+            };
+          }
+          if (prop === 'connect') {
+            return async (...a: unknown[]) => counting((await f.apply(target, a)) as object);
+          }
+          return f.bind(target);
+        },
+      });
+    const counted = counting(db.pool);
+    expect(await processSettlement(counted, r)).toMatchObject({ status: 'DONE' });
+    // peek, BEGIN, 3 locks (player, bet, inbox row), 3 exposure releases, 1 write, COMMIT.
+    expect(trips).toBe(10);
+    expect(await getBalance(db.pool, p)).toEqual({ available: 13_000n, reserved: 0n });
+    expect(await kinds(r)).toEqual(['RESERVE', 'DEBIT', 'PAYOUT']);
+    expect(await inbox(r)).toMatchObject({ status: 'DONE', last_error: null });
+    expect(await verifyLedger(db.pool)).toEqual({ ok: true, violations: [] });
+  });
+
   it('20 concurrent retries + 20 concurrent processors pay exactly once', async () => {
     const { p, r } = await setup();
     await Promise.all(Array.from({ length: 20 }, () => settle(db.pool, won(p, r))));

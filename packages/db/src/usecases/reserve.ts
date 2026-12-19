@@ -1,6 +1,7 @@
 import {
   computePayout,
   evaluateLimits,
+  exposureShardsFor,
   formatMoney,
   nextEwma,
   nextWindow,
@@ -9,6 +10,7 @@ import {
   reserveRequestSchema,
   scoreRisk,
   type ReserveRequest,
+  type RiskConfig,
   type RiskScore,
 } from '@gannar/core';
 import type pg from 'pg';
@@ -18,7 +20,7 @@ import {
   ensureShards,
   exposureTargets,
   GLOBAL_KEY,
-  preferredShard,
+  playerShardHash,
   readExposure,
   type ExposureTarget,
 } from '../exposure';
@@ -49,7 +51,7 @@ export async function reserve(pool: pg.Pool, raw: unknown): Promise<OperationRes
 
   // Shard rows for new events/markets are created outside the bet transaction.
   const { config } = await loadCurrentConfig(pool);
-  await ensureShards(pool, targetsFor(r, config.limits), config.exposureShards);
+  await ensureShards(pool, targetsFor(r, config));
 
   return runIdempotent(
     pool,
@@ -58,15 +60,17 @@ export async function reserve(pool: pg.Pool, raw: unknown): Promise<OperationRes
   );
 }
 
-function targetsFor(
-  r: ReserveRequest,
-  limits: { eventLiability: string; marketLiability: string; globalLiability: string },
-): ExposureTarget[] {
-  return exposureTargets(r.selections, {
-    event: parseMoney(limits.eventLiability),
-    market: parseMoney(limits.marketLiability),
-    global: parseMoney(limits.globalLiability),
-  });
+function targetsFor(r: ReserveRequest, config: RiskConfig): ExposureTarget[] {
+  const { limits } = config;
+  return exposureTargets(
+    r.selections,
+    {
+      event: parseMoney(limits.eventLiability),
+      market: parseMoney(limits.marketLiability),
+      global: parseMoney(limits.globalLiability),
+    },
+    (scope) => exposureShardsFor(config, scope),
+  );
 }
 
 async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Promise<Outcome> {
@@ -89,7 +93,7 @@ async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Pro
 
   // 2. Configuration in force for this transaction.
   const { version, config } = await loadCurrentConfig(client);
-  const targets = targetsFor(r, config.limits);
+  const targets = targetsFor(r, config);
   timer.mark('configMs');
 
   const decision = {
@@ -218,28 +222,11 @@ async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Pro
     return reject(f.code, `${f.code}: observed ${f.observed}, limit ${f.limit} (${score.level})`);
   }
 
-  // 6. Event / market / global exposure: atomic claim on sharded counters.
+  // 6. Accept writes first (only this player's row and new rows), inside a savepoint.
+  //    The shared exposure shards are claimed LAST, so they stay locked only for the short tail
+  //    of the transaction: every bet takes a global shard, and that hold time is the ceiling of
+  //    the whole service's throughput.
   await client.query('SAVEPOINT exposure');
-  const claim = await claimExposure(
-    client,
-    targets,
-    liability,
-    config.exposureShards,
-    preferredShard(r.playerId, config.exposureShards),
-  );
-  timer.mark('exposureMs');
-  decision.limits.push(...exposureChecks(targets, exposure, liability, claim.ok ? null : claim));
-  if (!claim.ok) {
-    await client.query('ROLLBACK TO SAVEPOINT exposure');
-    return reject(
-      SCOPE_REASON[claim.scope],
-      `${claim.scope} ${claim.key} cannot take ${formatMoney(liability)} more (limit ${claim.limit})`,
-    );
-  }
-  await client.query('RELEASE SAVEPOINT exposure');
-  decision.exposure = { ...decision.exposure, claims: claim.claims };
-
-  // 7. Accept: move the stake to reserved and record everything.
   const updated = await client.query<{ available: string; reserved: string }>(
     `UPDATE players
         SET available = available - $2, reserved = reserved + $2,
@@ -258,12 +245,41 @@ async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Pro
     nextEwma(input.player.stakeEwma, stake, config.signals.ewmaAlphaBps),
     true,
   );
-  await insertBet(client, r, liability, 'RESERVED', null, claim.claims, config.reservationTtlSec);
+  await insertBet(client, r, liability, 'RESERVED', null, [], config.reservationTtlSec);
   await client.query(
     `INSERT INTO ledger_entries (player_id, reserve_id, kind, amount, available_after, reserved_after, idempotency_key)
      VALUES ($1, $2, 'RESERVE', $3, $4, $5, $6)`,
     [r.playerId, r.reserveId, r.stake, after.available, after.reserved, `reserve:${r.reserveId}`],
   );
+
+  // 7. Event / market / global exposure: atomic claim on sharded counters. A failed claim
+  //    rolls back the accept writes above and records a rejection instead.
+  const claim = await claimExposure(client, targets, liability, playerShardHash(r.playerId));
+  timer.mark('exposureMs');
+  if (!claim.ok && 'busy' in claim) {
+    // Not a decision: the house exposure counters were saturated by in-flight bets. Undo the
+    // accept writes and answer 503 without storing anything; the provider retries.
+    await client.query('ROLLBACK TO SAVEPOINT exposure');
+    return {
+      httpStatus: 503,
+      body: { error: 'EXPOSURE_BUSY', reserveId: r.reserveId, scope: claim.scope },
+      transient: true,
+    };
+  }
+  decision.limits.push(...exposureChecks(targets, exposure, liability, claim.ok ? null : claim));
+  if (!claim.ok) {
+    await client.query('ROLLBACK TO SAVEPOINT exposure');
+    return reject(
+      SCOPE_REASON[claim.scope],
+      `${claim.scope} ${claim.key} cannot take ${formatMoney(liability)} more (limit ${claim.limit})`,
+    );
+  }
+  // (The savepoint is released by COMMIT; no extra round trip while the shards are held.)
+  decision.exposure = { ...decision.exposure, claims: claim.claims };
+  await client.query('UPDATE bets SET exposure_claims = $2 WHERE reserve_id = $1', [
+    r.reserveId,
+    JSON.stringify(claim.claims),
+  ]);
   const decisionId = await record('ACCEPTED', null, null, score);
 
   return {

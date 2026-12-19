@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RISK_CONFIG, riskConfigSchema } from './risk-config';
+import { DEFAULT_RISK_CONFIG, exposureShardsFor, riskConfigSchema } from './risk-config';
+
+describe('exposure shards per scope', () => {
+  it('defaults to many shards for the global scope only (one row shared by every bet)', () => {
+    expect(exposureShardsFor(DEFAULT_RISK_CONFIG, 'event')).toBe(8);
+    expect(exposureShardsFor(DEFAULT_RISK_CONFIG, 'market')).toBe(8);
+    expect(exposureShardsFor(DEFAULT_RISK_CONFIG, 'global')).toBe(64);
+  });
+
+  it('a config without globalExposureShards (older versions) keeps exposureShards for global', () => {
+    const old: Record<string, unknown> = { ...DEFAULT_RISK_CONFIG, exposureShards: 8 };
+    delete old.globalExposureShards;
+    const parsed = riskConfigSchema.parse(old);
+    expect(exposureShardsFor(parsed, 'global')).toBe(8);
+  });
+
+  it('bounds globalExposureShards to 1..256', () => {
+    for (const bad of [0, 257, 1.5]) {
+      const cfg = { ...DEFAULT_RISK_CONFIG, globalExposureShards: bad };
+      expect(riskConfigSchema.safeParse(cfg).success).toBe(false);
+    }
+    const ok = { ...DEFAULT_RISK_CONFIG, globalExposureShards: 256 };
+    expect(riskConfigSchema.safeParse(ok).success).toBe(true);
+  });
+});
 
 describe('riskConfigSchema', () => {
   it('accepts the default configuration', () => {

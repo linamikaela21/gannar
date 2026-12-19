@@ -13,3 +13,4 @@ export * from './usecases/settle';
 export * from './jobs';
 export * from './backoffice';
 export * from './health';
+export * from './player-gate';
