@@ -1,16 +1,18 @@
 import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { createLogger, eventLog } from '@gannar/core';
 import { createPool, runWorkerTick, type TickResult } from '@gannar/db';
 import { runLoop } from './loop';
 
 /** Durable settlement processor + reservation expiry. Run several instances safely. */
-const pool = createPool();
 const owner = `${hostname()}-${String(process.pid)}`;
-const log = (event: Record<string, unknown>) => {
-  console.log(
-    JSON.stringify({ time: new Date().toISOString(), service: 'worker', owner, ...event }),
-  );
-};
+const logger = createLogger('worker').child({ owner });
+const log = eventLog(logger);
+const pool = createPool(process.env.DATABASE_URL, {
+  onError: (err) => {
+    logger.error('idle database connection lost; it will be replaced on next use', { error: err });
+  },
+});
 
 let stopping = false;
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

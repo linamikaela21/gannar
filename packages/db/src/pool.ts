@@ -1,20 +1,16 @@
 import pg from 'pg';
-
 export interface PoolOptions {
   max?: number;
   /** Called when an IDLE connection dies (DB restart, failover, network cut). */
   onError?: (err: Error) => void;
 }
 
+import { createLogger } from '@gannar/core';
+
+const logger = createLogger('db');
+
 function logPoolError(err: Error): void {
-  console.error(
-    JSON.stringify({
-      time: new Date().toISOString(),
-      level: 'error',
-      msg: 'idle database connection lost; it will be replaced on next use',
-      error: err.message,
-    }),
-  );
+  logger.error('idle database connection lost; it will be replaced on next use', { error: err });
 }
 
 export function createPool(url = process.env.DATABASE_URL, opts: PoolOptions = {}): pg.Pool {

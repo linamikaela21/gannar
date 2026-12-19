@@ -1,4 +1,7 @@
+import { createLogger } from '@gannar/core';
 import type pg from 'pg';
+
+const logger = createLogger('db');
 
 /** Runs `fn` inside BEGIN/COMMIT; any error rolls back and is re-thrown. */
 export async function withTransaction<T>(
@@ -14,7 +17,7 @@ export async function withTransaction<T>(
   } catch (err) {
     await client.query('ROLLBACK').catch((rollbackErr: unknown) => {
       // The connection is broken; surface the original error, but do not lose this one.
-      console.error('rollback failed', rollbackErr);
+      logger.error('rollback failed', { error: rollbackErr });
     });
     throw err;
   } finally {

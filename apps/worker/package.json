@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@gannar/core": "*",
     "@gannar/db": "*"
   }
 }

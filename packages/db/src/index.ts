@@ -12,3 +12,4 @@ export * from './decisions';
 export * from './usecases/settle';
 export * from './jobs';
 export * from './backoffice';
+export * from './health';
