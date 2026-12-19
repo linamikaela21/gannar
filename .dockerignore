@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+!.env.example
+.neon
+.vercel
+**/node_modules
+**/.next
+playwright-report
+test-results
+load/results
+coverage
+*.log

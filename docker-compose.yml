@@ -5,7 +5,16 @@ services:
       POSTGRES_USER: gannar
       POSTGRES_PASSWORD: gannar
       POSTGRES_DB: gannar
-    command: ['postgres', '-c', 'max_connections=300', '-c', 'shared_buffers=256MB']
+    command:
+      [
+        'postgres',
+        '-c',
+        'max_connections=300',
+        '-c',
+        'shared_buffers=256MB',
+        '-c',
+        'shared_preload_libraries=pg_stat_statements',
+      ]
     ports:
       - '55432:5432'
     healthcheck:
@@ -15,6 +24,61 @@ services:
       retries: 30
     volumes:
       - pgdata:/var/lib/postgresql/data
+
+  # --- Production-like stack for load tests: `docker compose --profile stack up -d --build` ---
+  # Separate database so load runs never touch the development data.
+  db-init:
+    profiles: [stack]
+    image: postgres:16-alpine
+    environment: { PGPASSWORD: gannar }
+    command: ['sh', '-c', 'createdb -h db -U gannar gannar_load || true']
+    depends_on:
+      db: { condition: service_healthy }
+
+  migrate:
+    profiles: [stack]
+    build: .
+    command: ['npm', 'run', 'db:migrate']
+    environment: &app-env
+      DATABASE_URL: postgres://gannar:gannar@db:5432/gannar_load
+      DB_POOL_MAX: ${DB_POOL_MAX:-25}
+      # SHA-256 of the load-test key `load-test-key` (local only, never a real key).
+      PROVIDER_API_KEY_SHA256: 3e3a73ab2b4bbd90f468a4b2dd3960a54265f01d30565d4f2b3f29ab5260037d
+      LOG_LEVEL: warn
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+
+  # Next.js costs ~3 ms of CPU per request on this machine, so one Node process tops out at
+  # ~250 req/s: scale horizontally (WEB_REPLICAS, default 8; nginx balances across all of them).
+  web:
+    profiles: [stack]
+    build: .
+    environment: *app-env
+    deploy:
+      replicas: ${WEB_REPLICAS:-8}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  worker:
+    profiles: [stack]
+    build: .
+    command: ['npm', 'run', 'start', '-w', '@gannar/worker']
+    environment:
+      <<: *app-env
+      LOG_LEVEL: info
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  lb:
+    profiles: [stack]
+    image: nginx:1.27-alpine
+    volumes:
+      - ./load/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - '8080:80'
+    depends_on: [web]
 
 volumes:
   pgdata:

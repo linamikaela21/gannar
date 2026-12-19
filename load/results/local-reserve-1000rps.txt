@@ -1,0 +1,78 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{op:reserve}
+    ✗ 'p(95)<300' p(95)=31.96s
+    ✗ 'p(99)<800' p(99)=55.06s
+
+    http_req_failed{op:reserve}
+    ✓ 'rate<0.01' rate=0.89%
+
+    retry_mismatch
+    ✓ 'count==0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 19580  248.259291/s
+    checks_succeeded...: 99.54% 19490 out of 19580
+    checks_failed......: 0.45%  90 out of 19580
+
+    ✗ reserve decided (200) or busy (429)
+      ↳  99% — ✓ 8721 / ✗ 83
+    ✓ never a 5xx
+    ✗ debit ok
+      ↳  99% — ✓ 1537 / ✗ 7
+    ✓ retry returns the original answer
+
+    CUSTOM
+    bets_accepted..................: 7610   96.488928/s
+    bets_rejected..................: 439    5.566181/s
+    player_busy_429................: 679    8.609196/s
+    retry_mismatch.................: 0      0/s
+
+    HTTP
+    http_req_duration..............: avg=11.57s min=3.52ms med=8.71s  max=59.99s p(90)=23.54s p(95)=30.54s
+      { expected_response:true }...: avg=11.21s min=3.52ms med=8.62s  max=59.61s p(90)=22.87s p(95)=29.13s
+      { op:reserve }...............: avg=12.71s min=3.52ms med=9.92s  max=59.99s p(90)=24.7s  p(95)=31.96s
+    http_req_failed................: 0.74%  83 out of 11076
+      { op:reserve }...............: 0.89%  83 out of 9232
+    http_reqs......................: 11076  140.435133/s
+
+    EXECUTION
+    dropped_iterations.............: 51197  649.138453/s
+    iteration_duration.............: avg=14.56s min=3.86ms med=11.99s max=1m13s  p(90)=28.81s p(95)=36.52s
+    iterations.....................: 8804   111.627926/s
+    vus............................: 40     min=0           max=2000
+    vus_max........................: 2000   min=400         max=2000
+
+    NETWORK
+    data_received..................: 6.1 MB 78 kB/s
+    data_sent......................: 3.9 MB 49 kB/s
+
+
+
+--- post-run checks (2026-12-19T16:44:51Z) ---
+queue drained 0s after k6 finished
+bets by status:
+DEBITED|1537
+REJECTED|439
+RESERVED|6154
+settlements by status:
+top rejection reasons:
+MARKET_LIABILITY|419
+INSUFFICIENT_FUNDS|20
+highest event exposure (limit 250000.00):
+E-BIG-FINAL|97200.00
+E-16|7714.43
+E-0|7433.41
+negative balances:
+0
+duplicate payouts:
+0
+verify:ledger:
+{
+  "ok": true,
+  "violations": []
+}

@@ -1,0 +1,49 @@
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 17308   483.388074/s
+    checks_succeeded...: 100.00% 17308 out of 17308
+    checks_failed......: 0.00%   0 out of 17308
+
+    ✓ reserve decided (200) or busy (429)
+    ✓ never a 5xx
+
+    HTTP
+    http_req_duration..............: avg=1.01s min=5.78ms  med=1.16s max=5.1s p(90)=1.94s p(95)=2.23s
+      { expected_response:true }...: avg=1.01s min=5.78ms  med=1.16s max=5.1s p(90)=1.94s p(95)=2.23s
+    http_req_failed................: 0.00%  0 out of 9154
+    http_reqs......................: 9154   255.658333/s
+
+    EXECUTION
+    dropped_iterations.............: 346    9.663293/s
+    iteration_duration.............: avg=1.07s min=29.45ms med=1.22s max=5.1s p(90)=1.97s p(95)=2.24s
+    iterations.....................: 8654   241.694037/s
+    vus............................: 300    min=0         max=571
+    vus_max........................: 572    min=300       max=572
+
+    NETWORK
+    data_received..................: 5.1 MB 142 kB/s
+    data_sent......................: 3.3 MB 93 kB/s
+
+
+
+--- post-run checks (2026-12-19T17:26:57Z) ---
+queue drained 1s after k6 finished
+bets by status:
+RESERVED|16657
+settlements by status:
+top rejection reasons:
+highest event exposure (limit 250000.00):
+U-15|1448.10
+U-14|1383.68
+U-40|1322.75
+negative balances:
+0
+duplicate payouts:
+0
+verify:ledger:
+{
+  "ok": true,
+  "violations": []
+}
