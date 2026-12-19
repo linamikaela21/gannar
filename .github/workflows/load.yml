@@ -1,0 +1,49 @@
+name: Load test
+
+# Manual only: load tests hit a real deployment and must never run on every push.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Target base URL (e.g. https://gannar.vercel.app)
+        required: true
+      scenario:
+        description: k6 script in load/k6 (without .js)
+        required: true
+        default: smoke
+      duration:
+        description: Duration (keep production runs short, e.g. 60s)
+        required: true
+        default: 30s
+      rate:
+        description: Requests per second
+        required: true
+        default: '10'
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run k6
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          DURATION: ${{ inputs.duration }}
+          RATE: ${{ inputs.rate }}
+          SCENARIO: ${{ inputs.scenario }}
+          PROVIDER_API_KEY: ${{ secrets.PROVIDER_API_KEY }}
+        run: |
+          mkdir -p load/results
+          docker run --rm -v "$PWD/load:/load" \
+            -e BASE_URL -e DURATION -e RATE -e PROVIDER_API_KEY \
+            grafana/k6:latest run --summary-export "/load/results/$SCENARIO.json" \
+            "/load/k6/$SCENARIO.js"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k6-${{ inputs.scenario }}
+          path: load/results/
