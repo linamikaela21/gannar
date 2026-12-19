@@ -2,7 +2,7 @@
 
 > Estado vivo. Leyenda: `[ ]` pendiente · `[~]` en curso · `[x]` hecho y verificado.
 >
-> **Avance:** C1 [x] · C2 [x] · C3 [x] · C4 [x] · C5 [x] · C6 [x] · C7 [x] · C8 [x] · C9 [x] · C10 [x] · C11 [x] · C12 [x] · C13 [x] · C14 [x] · C15 [x] · C16 [x] · C17 [x] · C18 [x] · C19 [x] · C20 [x]
+> **Avance:** C1 [x] · C2 [x] · C3 [x] · C4 [x] · C5 [x] · C6 [x] · C7 [x] · C8 [x] · C9 [x] · C10 [x] · C11 [x] · C12 [x] · C13 [x] · C14 [x] · C15 [x] · C16 [x] · C17 [x] · C18 [x] · C19 [x] · C20 [x] · C21 [x]
 
 ## Context
 
@@ -24,6 +24,7 @@ Estado actual: directorio `c:\Users\mikae\Desktop\Lali_Code\gannar` vacío, sin 
 | Reservas huérfanas    | Expiran a los 10 min (configurable) liberando fondos y exposición.                                                                                                                                                                                                                                                                                                                                     |
 | Despliegue            | **Vercel Hobby + Neon Free** (sin tarjeta). Carga sostenida 1.000 RPS medida **en local** con Docker; corrida corta y controlada (~60 s) contra producción. Resultados separados.                                                                                                                                                                                                                      |
 | Cuentas               | GitHub y Auth0 disponibles (la autora crea el repo / tenant; credenciales solo en env vars).                                                                                                                                                                                                                                                                                                           |
+| Reset demo            | **Decidido (C21): no hay reset.** El ledger es append-only y es la prueba de consistencia; para una demo limpia se crean jugadores nuevos desde el front. Se documenta en un ADR (C23).                                                                                                                                                                                                                |
 | Commits               | **~25 (24–27)**. Formato `tipo: short description in english` (p. ej. `feat: add sharded exposure limits`), minúsculas, sin punto final, ≤ 72 caracteres. **Máximo 20 archivos por commit** (se verifica con `git diff --cached --name-only \| wc -l` antes de commitear; si excede, se divide).                                                                                                       |
 
 ## Arquitectura
@@ -75,7 +76,7 @@ Score 0–100 = Σ peso × señal∈[0,1]: exposición jugador 25 · frecuencia 
 
 ### Auth
 
-Back office: `@auth0/nextjs-auth0` v4; roles por custom claim (Auth0 Action). OPERATOR: ver, editar reglas, simulador. ADMIN: + rotar API key del proveedor, reset de datos demo. Proveedor: API key en header, guardada como SHA-256 (env/DB), comparación en tiempo constante. E2E: `AUTH_MODE=test` que se niega a arrancar si `VERCEL_ENV=production`.
+Back office: `@auth0/nextjs-auth0` v4; roles por custom claim (Auth0 Action). OPERATOR: ver, editar reglas, simulador. ADMIN: + rotar API key del proveedor (sin reset de datos demo: el ledger no se reescribe). Proveedor: API key en header, guardada como SHA-256 (env/DB), comparación en tiempo constante. E2E: `AUTH_MODE=test` que se niega a arrancar si `VERCEL_ENV=production`.
 
 ### Front / Back office / Simulador
 
@@ -139,7 +140,7 @@ TDD dentro de cada tarea (test rojo → verde → refactor → `npm run check`);
 | **Día 3 — operación, carga, docs**   |                                                    |                                                                                                                                       |                                                                      |
 | C19                                  | `feat: add structured logs and health checks`      | logs JSON, `/api/health`                                                                                                              | int                                                                  |
 | C20                                  | `ci: add quality pipeline and load test workflow`  | format, lint, typecheck, unit, int, E2E, build + k6 manual                                                                            | CI verde                                                             |
-| C21                                  | `feat: add vercel deployment and worker tick`      | tick endpoint, config Vercel/Neon, reset demo                                                                                         | int                                                                  |
+| C21                                  | `feat: add vercel deployment and worker tick`      | tick endpoint, config Vercel/Neon (sin reset demo: ver decisión)                                                                      | int                                                                  |
 | C22                                  | `test: add k6 load scenarios and results`          | scripts k6 + resultados reales (local y prod)                                                                                         | —                                                                    |
 | C23                                  | `docs: add adrs and architecture diagrams`         | ADR-1…7, 2 diagramas Mermaid                                                                                                          | —                                                                    |
 | C24                                  | `docs: add readme, aws costs and ai usage`         | README, costos AWS, AI.md, guion del video                                                                                            | —                                                                    |

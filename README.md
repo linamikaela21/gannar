@@ -49,3 +49,28 @@ Para un build de producción local: `npm run build` y luego `npm run start -w @g
 | `docker compose down`                                                 | Detiene Postgres (los datos quedan en el volumen `pgdata`)                  |
 
 Logs: web y worker escriben una línea JSON por evento en stdout; el nivel se controla con `LOG_LEVEL` (`debug`, `info`, `warn`, `error`).
+
+## Despliegue (Vercel + Neon)
+
+1. **Neon** (región `us-east-1`): crea el proyecto y copia dos connection strings: la _pooled_ (host con `-pooler`) y la directa.
+2. **Migraciones** (desde tu máquina, con la URL directa):
+   ```bash
+   DATABASE_URL="<url directa de Neon>" npm run db:migrate
+   ```
+3. **Vercel**: importa el repo y en _Settings → General_ pon **Root Directory = `apps/web`** (la región `iad1` ya está en `apps/web/vercel.json`).
+4. **Variables de entorno** en Vercel (_Production_):
+
+   | Variable                                                                 | Valor                                   |
+   | ------------------------------------------------------------------------ | --------------------------------------- |
+   | `DATABASE_URL`                                                           | URL _pooled_ de Neon                    |
+   | `PROVIDER_API_KEY_SHA256`                                                | hash que imprime `npm run provider:key` |
+   | `WORKER_TICK_SECRET`                                                     | `openssl rand -hex 32`                  |
+   | `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_SECRET` | los de tu tenant Auth0                  |
+   | `APP_BASE_URL`                                                           | `https://<tu-proyecto>.vercel.app`      |
+
+   No definas `AUTH_MODE` en producción (la app se niega a arrancar con `AUTH_MODE=test`).
+
+5. **Auth0**: agrega `https://<tu-proyecto>.vercel.app/auth/callback` a _Allowed Callback URLs_ y la URL base a _Allowed Logout URLs_.
+6. **Worker** (Vercel no mantiene procesos): en [cron-job.org](https://cron-job.org) crea un job cada 1 minuto a `POST https://<tu-proyecto>.vercel.app/api/internal/worker/tick` con el header `Authorization: Bearer <WORKER_TICK_SECRET>`. Además, cada settle/debit se procesa en el momento con `after()`; el cron es el respaldo durable.
+7. **Comprobar**: `https://<tu-proyecto>.vercel.app/api/health?deep=1` debe responder `"status":"ok"`.
+8. **Prueba de carga** (opcional): guarda la clave en texto plano como secret `PROVIDER_API_KEY` del repo (_Settings → Secrets and variables → Actions_) y lanza _Actions → Load test_.

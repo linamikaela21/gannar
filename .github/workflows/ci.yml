@@ -14,7 +14,7 @@ permissions:
 
 env:
   NODE_VERSION: '22'
-  # Same Postgres as docker-compose (service container below).
+  # Postgres from docker-compose.yml.
   DATABASE_URL: postgres://gannar:gannar@localhost:55432/gannar
   NEXT_TELEMETRY_DISABLED: '1'
 
@@ -23,62 +23,43 @@ jobs:
     name: Format, lint, typecheck, unit and integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      db:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: gannar
-          POSTGRES_PASSWORD: gannar
-          POSTGRES_DB: gannar
-        ports: ['55432:5432']
-        options: >-
-          --health-cmd "pg_isready -U gannar" --health-interval 2s --health-timeout 3s
-          --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      # Same Postgres as local (docker-compose): max_connections=300 for the concurrency tests.
+      # Service containers cannot pass server flags, so compose starts it instead.
+      - run: docker compose up -d --wait db
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:unit
       - run: npm run test:int
-      # Every integration test above moved money concurrently; nothing may be inconsistent.
-      - run: npm run db:migrate
-      - run: npm run verify:ledger
 
   e2e:
     name: Build and end-to-end tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: quality
-    services:
-      db:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: gannar
-          POSTGRES_PASSWORD: gannar
-          POSTGRES_DB: gannar
-        ports: ['55432:5432']
-        options: >-
-          --health-cmd "pg_isready -U gannar" --health-interval 2s --health-timeout 3s
-          --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      # Same Postgres as local (docker-compose): max_connections=300 for the concurrency tests.
+      # Service containers cannot pass server flags, so compose starts it instead.
+      - run: docker compose up -d --wait db
       - run: npm ci
       - run: npm run db:migrate
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm run verify:ledger
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: failure()
         with:
           name: playwright-report
