@@ -14,6 +14,10 @@ export const options = {
       maxVUs: 2000,
     },
   },
+  thresholds: {
+    'http_req_failed{op:reserve}': ['rate<0.01'],
+    'http_req_duration{op:reserve}': ['p(95)<300', 'p(99)<300'],
+  },
 };
 
 export function setup() {

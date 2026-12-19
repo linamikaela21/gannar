@@ -27,7 +27,7 @@ export const options = {
   },
   thresholds: {
     'http_req_failed{op:reserve}': ['rate<0.01'],
-    'http_req_duration{op:reserve}': ['p(95)<300', 'p(99)<800'],
+    'http_req_duration{op:reserve}': ['p(95)<300', 'p(99)<300'],
     retry_mismatch: ['count==0'],
   },
 };

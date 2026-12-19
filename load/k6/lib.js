@@ -8,7 +8,7 @@ http.setResponseCallback(http.expectedStatuses(200, 201, 202, 429));
 export const playerBusy = new Counter('player_busy_429');
 
 export const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
-const HEADERS = {
+export const HEADERS = {
   'content-type': 'application/json',
   'x-api-key': __ENV.PROVIDER_API_KEY || 'load-test-key',
 };

@@ -177,7 +177,7 @@ La auditoría de código ([docs/CODE_REVIEW_REPORT.md](docs/CODE_REVIEW_REPORT.m
 | 2   | Reflexión personal en AI.md                                                                         | H-4                   | Hecho (`5441465`)                                    |
 | 3   | Aislamiento de jugadores de la demo (sesión firmada) y rate limiting                                | H-2                   | Hecho                                                |
 | 4   | Diagrama de la arquitectura en AWS                                                                  | H-3                   | Hecho ([docs/diagrams/aws.md](docs/diagrams/aws.md)) |
-| 5   | Prueba de 20.000 resultados por minuto de punta a punta y p99 en todos los reportes                 | H-5                   | Pendiente                                            |
+| 5   | Prueba de 20.000 resultados por minuto de punta a punta y p99 en todos los reportes                 | H-5                   | Hecho                                                |
 | 6   | **Partidos con horario simulado** (ver abajo)                                                       | Decisión de la autora | Pendiente, después de 3–5                            |
 
 ### Corrección pendiente: partidos con horario simulado

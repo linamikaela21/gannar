@@ -1,0 +1,66 @@
+
+
+  █ THRESHOLDS 
+
+    checks{check:settle accepted}
+    ✓ 'rate>0.99' rate=100.00%
+
+    http_req_duration{op:settle}
+    ✓ 'p(95)<300' p(95)=44.18ms
+    ✓ 'p(99)<300' p(99)=103.93ms
+
+    http_req_failed{op:settle}
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 21000   126.637314/s
+    checks_succeeded...: 100.00% 21000 out of 21000
+    checks_failed......: 0.00%   0 out of 21000
+
+    ✓ settle accepted
+
+    HTTP
+    http_req_duration..............: avg=135.15ms min=282.28µs med=121.43ms max=606.46ms p(90)=282.2ms p(95)=310.65ms p(99)=388.42ms
+      { expected_response:true }...: avg=135.15ms min=282.28µs med=121.43ms max=606.46ms p(90)=282.2ms p(95)=310.65ms p(99)=388.42ms
+      { op:settle }................: avg=20.44ms  min=282.28µs med=14.57ms  max=606.46ms p(90)=31.92ms p(95)=44.18ms  p(99)=103.93ms
+    http_req_failed................: 0.00% 0 out of 63400
+      { op:settle }................: 0.00% 0 out of 21000
+    http_reqs......................: 63400 382.324082/s
+
+    EXECUTION
+    iteration_duration.............: avg=21.08ms  min=89.51µs  med=15.09ms  max=606.88ms p(90)=32.7ms  p(95)=45.48ms  p(99)=106.51ms
+    iterations.....................: 21001 126.643345/s
+    vus............................: 5     min=0          max=51 
+    vus_max........................: 300   min=300        max=300
+
+    NETWORK
+    data_received..................: 32 MB 194 kB/s
+    data_sent......................: 18 MB 110 kB/s
+
+
+
+--- post-run checks (2026-12-19T22:23:01Z) ---
+queue drained 0s after k6 finished
+bets by status:
+SETTLED_LOST|10750
+SETTLED_WON|10750
+settlements by status:
+DONE|21500
+settlements of this run (received | paid | first received -> last paid, seconds | paid per minute):
+21000|21000|60.0|21006
+top rejection reasons:
+highest event exposure (limit 250000.00):
+S-33|0.00
+S-13|0.00
+S-0|0.00
+negative balances:
+0
+duplicate payouts:
+0
+verify:ledger:
+{
+  "ok": true,
+  "violations": []
+}
