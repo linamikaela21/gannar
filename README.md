@@ -111,6 +111,8 @@ Escenarios k6 en [load/k6/](load/k6/), ejecutados contra un stack local parecido
 | [uniform, 64 shards globales](load/results/local-uniform-shards64-pool4.txt) | ~246 req/s           | 2,2 s       | 0 %                                       | `verify:ledger` ok, 0 saldos negativos, 0 pagos dobles                                   |
 | [reserve objetivo 1.000 RPS](load/results/local-reserve-1000rps.txt)         | ~140 req/s           | 32 s        | 0,89 % (sin 5xx; 429 por jugador ocupado) | `verify:ledger` ok, 0 saldos negativos, 0 pagos dobles, exposición máx. 97.200 / 250.000 |
 
+**Producción** (corrida corta y controlada, 60 s a 50 RPS contra <https://gannar.vercel.app>, Vercel Hobby + Neon Free; escenario `uniform`): [3.001 reservas](load/results/prod-uniform-50rps.txt), mediana 204 ms, p95 248 ms, 0 % errores, sin 5xx; `verify:ledger` contra Neon tras la corrida: ok, sin violaciones. No se buscó el techo en producción para no agotar las cuotas del plan gratuito.
+
 **Lectura honesta:** en esta máquina **no se alcanzaron los 1.000 RPS sostenidos**; el techo medido fue ~250 req/s con latencias altas bajo saturación. Lo que sí se sostuvo en todas las corridas es la corrección financiera: ningún saldo negativo, ningún cobro o pago duplicado, ningún límite de exposición superado y reintentos que siempre devuelven la respuesta original (`retry_mismatch = 0`). El cuello de botella medido es CPU de Node (~3 ms por petición en Next.js, todo el stack en un solo equipo junto a k6) y la contención en el scope global, que se mitigó con 64 shards globales y una cola por jugador en proceso con backpressure (`429`). En AWS se escala horizontalmente la capa web (ver [docs/aws-costs.md](docs/aws-costs.md)).
 
 ## Limitaciones conocidas

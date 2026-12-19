@@ -1,3 +1,3 @@
-import { providerRoute } from '../../../../server/provider-route';
+import { providerRoute } from '@/server/provider-route';
 
 export const POST = providerRoute('settle');

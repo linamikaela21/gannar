@@ -1,5 +1,5 @@
-import { handleHealth } from '../../../server/health-handler';
-import { getPool } from '../../../server/runtime';
+import { handleHealth } from '@/server/health-handler';
+import { getPool } from '@/server/runtime';
 
 export const dynamic = 'force-dynamic';
 

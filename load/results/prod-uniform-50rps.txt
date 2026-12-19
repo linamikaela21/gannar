@@ -1,0 +1,32 @@
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 6002    38.408182/s
+    checks_succeeded...: 100.00% 6002 out of 6002
+    checks_failed......: 0.00%   0 out of 6002
+
+    ✓ reserve decided (200) or busy (429)
+    ✓ never a 5xx
+
+    HTTP
+    http_req_duration..............: avg=211.9ms  min=177.16ms med=204.42ms max=1.1s  p(90)=229.89ms p(95)=247.83ms
+      { expected_response:true }...: avg=211.9ms  min=177.16ms med=204.42ms max=1.1s  p(90)=229.89ms p(95)=247.83ms
+    http_req_failed................: 0.00%  0 out of 3501
+    http_reqs......................: 3501   22.403706/s
+
+    EXECUTION
+    iteration_duration.............: avg=226.28ms min=187.72ms med=206.75ms max=1.33s p(90)=297ms    p(95)=324.72ms
+    iterations.....................: 3001   19.204091/s
+    vus............................: 10     min=0         max=27 
+    vus_max........................: 300    min=300       max=300
+
+    NETWORK
+    data_received..................: 3.0 MB 19 kB/s
+    data_sent......................: 1.5 MB 9.3 kB/s
+
+--- verify:ledger against production (Neon) after the run ---
+{
+  "ok": true,
+  "violations": []
+}
