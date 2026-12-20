@@ -11,7 +11,7 @@ Servicio que decide en tiempo real si acepta una apuesta (riesgo + límites) y m
 | Endpoints de la API        | Swagger UI en [`/docs`](https://gannar.vercel.app/docs) · spec OpenAPI en `/api/openapi.json` ([fuente](apps/web/src/server/openapi.ts))           |
 | Costos estimados en AWS    | [docs/aws-costs.md](docs/aws-costs.md)                                                                                                             |
 | Uso de IA                  | [AI.md](AI.md)                                                                                                                                     |
-| Guion del video            | [docs/video-script.md](docs/video-script.md)                                                                                                       |
+| Video de la demo           | [docs/demo-video.webm](docs/demo-video.webm) (producción, < 5 min)                                                                                 |
 
 ## Cómo funciona (resumen)
 
@@ -22,6 +22,68 @@ Servicio que decide en tiempo real si acepta una apuesta (riesgo + límites) y m
 - **Reglas** versionadas y editables desde el back office (sin deploy); la siguiente apuesta usa la nueva versión. Una apuesta con alguna selección en vivo tiene topes más bajos (factor en vivo, 50 % por defecto).
 - **Partidos de la demo con horario:** empieza uno nuevo **cada minuto**; se puede apostar desde 5 minutos antes con mercados previos, durante los 3 minutos en vivo solo con mercados en vivo (cuotas con más margen) y al terminar ya no. El partido termina para todos a la vez: el worker sortea el resultado una sola vez y liquida todas sus apuestas por el mismo camino que un `settle` del proveedor. La hora del servidor decide el estado.
 - **Stack:** Next.js 16 (front, back office, API) · Postgres (Neon en producción) · worker Node · Auth0 · Vercel. Detalle y alternativas descartadas en los [ADRs](docs/adr/README.md).
+
+## Reglas de riesgo y niveles
+
+Cada `reserve` calcula un **score de 0 a 100** = Σ peso × señal (cada señal entre 0 y 1). Los valores son los de la configuración por defecto; todos se editan desde el back office (_Reglas_) y cada cambio crea una versión nueva con autor, motivo y diff ([ADR-5](docs/adr/0005-risk-engine-and-versioned-config.md)).
+
+| Señal                   | Qué mide                                                                 | Peso |
+| ----------------------- | ------------------------------------------------------------------------ | ---: |
+| Exposición del jugador  | (liability abierta + la de esta apuesta) / tope de liability del jugador |   25 |
+| Frecuencia de apuestas  | apuestas en la ventana de 60 s / 10                                      |   15 |
+| Salto de monto          | stake contra su promedio móvil (EWMA); satura a 10×                      |   15 |
+| Pago potencial          | potential payout / 10.000                                                |   15 |
+| Concentración en evento | exposición del evento más cargado / tope por evento                      |   10 |
+| Apuestas en vivo        | selecciones en vivo / selecciones                                        |   10 |
+| Utilización de la casa  | exposición global / tope global                                          |   10 |
+
+| Nivel    | Score   | Factor sobre los topes de stake, pago y liability del jugador |
+| -------- | ------- | ------------------------------------------------------------- |
+| LOW      | < 20    | 100 %                                                         |
+| MEDIUM   | 20 – 39 | 100 %                                                         |
+| HIGH     | 40 – 59 | 50 %                                                          |
+| CRITICAL | ≥ 60    | 10 % (con 0 % rechaza todo: `RISK_LEVEL_BLOCKED`)             |
+
+- **Hard limits, siempre, después del score:** saldo disponible; stake entre 1,00 y 5.000; pago potencial ≤ 50.000; cuota ≤ 500; liability por jugador ≤ 20.000, por evento ≤ 250.000, por mercado ≤ 100.000 y global ≤ 5.000.000. Los de jugador se multiplican por el factor del nivel.
+- **En vivo:** si la apuesta tiene alguna selección en vivo, los topes del jugador se multiplican además por el factor en vivo (50 %; con 0 se rechaza con `LIVE_BLOCKED`).
+- **Por qué así:** el score no rechaza por sí solo, **solo achica los topes**, así una señal mal calibrada nunca afloja un límite. Los límites de la casa se reservan de forma atómica en Postgres, así que ni con cientos de apuestas simultáneas se superan.
+- **Cada rechazo** guarda `reasonCode`, el límite que falló, el valor observado contra el efectivo, todas las señales y la versión de reglas usada.
+
+## Decisiones y alternativas
+
+| Decisión                                           | Alternativa descartada                        | Por qué                                                                                                             |
+| -------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Postgres como única fuente de verdad               | Redis para saldos o exposición                | Un `INCR` no es atómico con el `COMMIT` del ledger ([ADR-1](docs/adr/0001-postgres-single-source-of-truth.md))      |
+| Back office con polling cada 2–3 s                 | WebSockets / SSE                              | Vercel serverless no mantiene conexiones ([ADR-2](docs/adr/0002-backoffice-polling.md))                             |
+| `settlement_inbox` + `after()` + cron              | Cola externa (SQS) y worker permanente        | Encolar y confirmar no serían atómicos; sin plan pago ([ADR-3](docs/adr/0003-durable-settlement-without-worker.md)) |
+| Idempotencia en la misma transacción que el efecto | Clave aparte o dedup solo por id              | Sin estado "en curso" que recuperar tras una caída ([ADR-4](docs/adr/0004-transactional-idempotency.md))            |
+| Score ponderado + hard limits, config versionada   | Modelo de ML, motor de reglas genérico        | Explicable y auditable, sin datos para entrenar ([ADR-5](docs/adr/0005-risk-engine-and-versioned-config.md))        |
+| Contadores de exposición fragmentados              | Un contador por scope o `SUM` en cada apuesta | Un contador serializa todo; `SUM` exige `SERIALIZABLE` ([ADR-6](docs/adr/0006-sharded-exposure-counters.md))        |
+| Sin reset de datos de demo                         | Endpoint de reset para ADMIN                  | Habría que desactivar el ledger append-only ([ADR-7](docs/adr/0007-no-demo-reset.md))                               |
+
+## Supuestos
+
+- El proveedor es un sistema confiable: se autentica con API key, y sus cuotas y pagos se validan (pago ≤ stake × cuotas) pero no se ponen en duda.
+- `reserveId` es único por apuesta y el proveedor reintenta con el mismo payload ante timeouts o `5xx`/`429`.
+- Moneda única (USD) con 2 decimales; las cuotas tienen hasta 4 decimales.
+- La exposición de una apuesta es `pago potencial − stake`; en una combinada se imputa completa a cada evento y mercado (conservador).
+- Una reserva sin `debit` expira a los 10 min y libera fondos y exposición.
+- Los partidos, cuotas y resultados de la demo son simulados; los pesos y topes del riesgo son razonables para la prueba, no calibrados con datos reales.
+
+## Observabilidad y resiliencia
+
+- **Por qué se rechazó una apuesta:** cada decisión queda en `risk_decisions` y se ve en el back office (_Decisiones_ → _Ver_): motivo, límite que falló con valor observado y efectivo, señales con su detalle, nivel y versión de reglas.
+- **En qué se va el tiempo:** cada decisión guarda los milisegundos por fase (`lockMs` espera del lock del jugador, `configMs`, `scoreMs`, `limitsMs`, `exposureMs` reserva de exposición, `writeMs`), visibles en el detalle de la decisión, y cada respuesta lleva `server-timing` y `x-request-id`. Los logs son una línea JSON por petición con operación, resultado, motivo y latencia. El back office muestra p50/p95.
+- **Si se cae o reinicia una instancia:** las instancias no guardan estado. Una transacción a medias se revierte entera y el proveedor reintenta; el reintento devuelve la respuesta guardada si ya se había confirmado. Un resultado ya recibido está en `settlement_inbox` y otro proceso lo aplica cuando vence el lease. Detalle en [qué pasa ante fallos](docs/diagrams/bet-lifecycle.md#qué-pasa-ante-fallos).
+
+## Costo mensual estimado en AWS
+
+Con la carga descrita (picos de 1.000 RPS y 20.000 resultados por minuto), en `us-east-1` y precios on-demand ([detalle y supuestos](docs/aws-costs.md), [diagrama](docs/diagrams/aws.md)):
+
+| Escenario                                        | Qué incluye                                                                                                         | USD/mes |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------: |
+| A: producción, pico de 1.000 RPS disponible 24/7 | ALB + WAF, ECS Fargate (web autoescalable + worker), RDS Postgres Multi-AZ + RDS Proxy, CloudWatch, Secrets Manager |   ≈ 915 |
+| B: tráfico de revisión / demo                    | La misma arquitectura en tamaño mínimo (2 tareas web chicas, RDS Single-AZ)                                         |   ≈ 170 |
 
 ## Requisitos
 
