@@ -50,6 +50,7 @@ describe('explainable decisions', () => {
     expect(d?.signals.liveShare).toMatchObject({ valueBps: 10_000, weight: 10 });
     expect(d?.limits.map((l) => l.code)).toEqual([
       'RISK_LEVEL_BLOCKED',
+      'LIVE_BLOCKED',
       'STAKE_BELOW_MIN',
       'STAKE_ABOVE_MAX',
       'PAYOUT_ABOVE_MAX',
@@ -70,8 +71,10 @@ describe('explainable decisions', () => {
     const res = await reserve(db.pool, bet('6000.00', '2.00'));
     const d = await getDecision(db.pool, decisionId(res.body));
     expect(d).toMatchObject({ outcome: 'REJECTED', reasonCode: 'STAKE_ABOVE_MAX' });
-    // The effective cap depends on the level recorded in the decision (factor x 5000.00).
-    const factor = DEFAULT_RISK_CONFIG.levelFactorsBps[d?.level ?? 'LOW'];
+    // The effective cap depends on the level recorded in the decision and, since this bet is
+    // live, on the live factor too (level factor x live factor x 5000.00).
+    const level = DEFAULT_RISK_CONFIG.levelFactorsBps[d?.level ?? 'LOW'];
+    const factor = Math.floor((level * DEFAULT_RISK_CONFIG.liveFactorBps) / 10_000);
     expect(d?.limits.find((l) => l.code === 'STAKE_ABOVE_MAX')).toMatchObject({
       passed: false,
       limit: ((5000 * factor) / 10_000).toFixed(2),

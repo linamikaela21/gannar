@@ -115,7 +115,8 @@ function formatOdds(odds: bigint): string {
 
 /**
  * Hard financial limits. Always evaluated, whatever the score: the score only tightens
- * stake / payout / player-liability caps through the level factor.
+ * stake / payout / player-liability caps through the level factor, and a live selection
+ * tightens them again through the live factor (both multiply).
  * (Event, market and global exposure are enforced atomically in the database.)
  */
 export function evaluateLimits(
@@ -124,7 +125,10 @@ export function evaluateLimits(
   config: RiskConfig,
 ): LimitsResult {
   const { limits } = config;
-  const factorBps = config.levelFactorsBps[score.level];
+  const levelBps = config.levelFactorsBps[score.level];
+  const live = input.liveSelections > 0;
+  const liveBps = live ? config.liveFactorBps : FULL;
+  const factorBps = Math.floor((levelBps * liveBps) / FULL);
   const maxOdds = input.odds.reduce((a, b) => (b > a ? b : a), 0n);
   const exposureAfter = input.player.openLiability + input.liability;
 
@@ -137,9 +141,15 @@ export function evaluateLimits(
   const checks: LimitCheck[] = [
     {
       code: 'RISK_LEVEL_BLOCKED',
-      passed: factorBps > 0,
+      passed: levelBps > 0,
       limit: 'level factor > 0 %',
-      observed: `${score.level} factor ${pct(factorBps)}`,
+      observed: `${score.level} factor ${pct(levelBps)}`,
+    },
+    {
+      code: 'LIVE_BLOCKED',
+      passed: liveBps > 0,
+      limit: 'live factor > 0 %',
+      observed: live ? `live factor ${pct(liveBps)}` : 'no live selections',
     },
     {
       code: 'STAKE_BELOW_MIN',

@@ -12,7 +12,13 @@ describe('rule fields', () => {
       value: '15',
       kind: 'number',
     });
-    expect(fields).toHaveLength(30);
+    expect(fields).toHaveLength(31);
+    expect(fields.find((f) => f.path === 'liveFactorBps')).toMatchObject({
+      label: 'Factor en vivo (pb)',
+      value: '5000',
+      kind: 'number',
+      readOnly: false,
+    });
   });
 
   it('marks both shard counts read only (they cannot change at runtime)', () => {

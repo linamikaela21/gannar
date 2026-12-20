@@ -27,6 +27,12 @@ export const riskConfigSchema = z
     }),
     /** Multiplier applied to stake / payout / player-liability caps per level. 0 = reject. */
     levelFactorsBps: z.strictObject({ LOW: bps, MEDIUM: bps, HIGH: bps, CRITICAL: bps }),
+    /**
+     * Extra multiplier on the same caps when any selection is live (in-play bets are riskier:
+     * the price moves while the bet is placed). 0 = no live bets. Defaults to 50 % for
+     * versions saved before it existed.
+     */
+    liveFactorBps: bps.default(5_000),
     /** Score thresholds: score >= medium -> MEDIUM, >= high -> HIGH, >= critical -> CRITICAL. */
     levelThresholds: z.strictObject({
       medium: z.number().int().min(1).max(100),
@@ -90,6 +96,7 @@ export const DEFAULT_RISK_CONFIG: RiskConfig = {
     globalLiability: '5000000.00',
   },
   levelFactorsBps: { LOW: 10_000, MEDIUM: 10_000, HIGH: 5_000, CRITICAL: 1_000 },
+  liveFactorBps: 5_000,
   levelThresholds: { medium: 20, high: 40, critical: 60 },
   weights: {
     playerExposure: 25,

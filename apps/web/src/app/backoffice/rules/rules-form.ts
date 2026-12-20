@@ -22,6 +22,7 @@ const LABELS: Record<string, string> = {
   'levelFactorsBps.MEDIUM': 'Factor MEDIUM (pb)',
   'levelFactorsBps.HIGH': 'Factor HIGH (pb)',
   'levelFactorsBps.CRITICAL': 'Factor CRITICAL (pb)',
+  liveFactorBps: 'Factor en vivo (pb)',
   'levelThresholds.medium': 'Umbral MEDIUM',
   'levelThresholds.high': 'Umbral HIGH',
   'levelThresholds.critical': 'Umbral CRITICAL',

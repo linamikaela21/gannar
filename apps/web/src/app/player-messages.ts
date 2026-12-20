@@ -14,6 +14,7 @@ const MESSAGES: Record<string, string> = {
   MARKET_LIABILITY: 'Este mercado no admite más apuestas por ahora.',
   GLOBAL_LIABILITY: 'No estamos aceptando apuestas en este momento. Probá más tarde.',
   RISK_LEVEL_BLOCKED: 'Por seguridad, no podemos aceptar esta apuesta en este momento.',
+  LIVE_BLOCKED: 'Por ahora no aceptamos apuestas en vivo. Probá con un partido por empezar.',
 };
 
 const GENERIC = 'No pudimos aceptar esta apuesta. Probá con otro monto o selección.';

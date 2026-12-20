@@ -25,7 +25,7 @@ Hoy se acepta toda apuesta con saldo. Hay que decidir en tiempo real, dentro de 
 
    Niveles: `LOW < 20 ≤ MEDIUM < 40 ≤ HIGH < 60 ≤ CRITICAL`. Se recalibraron desde 25/50/75 porque con esos umbrales un patrón muy anómalo con exposición alta quedaba en HIGH.
 
-2. **Hard limits, siempre**, ajustados por nivel: saldo, stake mínimo/máximo, payout máximo, cuota máxima y liability de jugador, evento, mercado y global. El nivel multiplica los topes de stake, payout y liability del jugador (HIGH × 0,5; CRITICAL × 0,1; un factor 0 rechaza todo).
+2. **Hard limits, siempre**, ajustados por nivel: saldo, stake mínimo/máximo, payout máximo, cuota máxima y liability de jugador, evento, mercado y global. El nivel multiplica los topes de stake, payout y liability del jugador (HIGH × 0,5; CRITICAL × 0,1; un factor 0 rechaza todo). Si la apuesta tiene alguna selección en vivo, esos topes se multiplican además por el factor en vivo (`liveFactorBps`, 0,5 por defecto; 0 rechaza las apuestas en vivo con `LIVE_BLOCKED`): en vivo la cuota se mueve mientras se apuesta y el riesgo es mayor.
 
 - Las señales se calculan con **contadores mantenidos en la fila del jugador** (ventana de frecuencia, EWMA del stake, `requests_analyzed`, liability abierta), actualizados bajo el mismo lock. No hay escaneos de historial en el camino caliente.
 - **Cada decisión es explicable:** `risk_decisions` guarda resultado, `reasonCode`, límite y valor observado, score, nivel, señales, límites evaluados, exposición, versión de configuración y tiempos por fase. El back office la muestra tal cual.

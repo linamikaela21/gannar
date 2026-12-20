@@ -227,12 +227,49 @@ describe('evaluateLimits — hard limits are independent of the score', () => {
     });
   });
 
+  it('a bet with a live selection gets the caps scaled by the live factor (50 % by default)', () => {
+    const i = input({
+      stake: 300_000n,
+      potentialPayout: 600_000n,
+      liability: 300_000n,
+      liveSelections: 1,
+      totalSelections: 2,
+    });
+    const r = evaluateLimits(i, { ...scoreRisk(i, cfg), level: 'LOW' }, cfg);
+    expect(r.failed).toMatchObject({ code: 'STAKE_ABOVE_MAX', limit: '2500.00' });
+    expect(r.factorBps).toBe(5_000);
+    expect(
+      evaluateLimits({ ...i, liveSelections: 0 }, { ...scoreRisk(i, cfg), level: 'LOW' }, cfg)
+        .passed,
+    ).toBe(true);
+  });
+
+  it('the live factor stacks with the level factor', () => {
+    const i = input({
+      stake: 200_000n,
+      potentialPayout: 400_000n,
+      liability: 200_000n,
+      liveSelections: 1,
+    });
+    const r = evaluateLimits(i, { ...scoreRisk(i, cfg), level: 'HIGH' }, cfg); // 50 % x 50 %
+    expect(r.factorBps).toBe(2_500);
+    expect(r.failed).toMatchObject({ code: 'STAKE_ABOVE_MAX', limit: '1250.00' });
+  });
+
+  it('a live factor of 0 blocks live bets', () => {
+    const noLive: RiskConfig = { ...cfg, liveFactorBps: 0 };
+    const i = input({ liveSelections: 1 });
+    const r = evaluateLimits(i, { ...scoreRisk(i, noLive), level: 'LOW' }, noLive);
+    expect(r.failed?.code).toBe('LIVE_BLOCKED');
+  });
+
   it('lists every check evaluated, for the explanation', () => {
     const i = input();
     const r = evaluateLimits(i, { ...scoreRisk(i, cfg), level: 'LOW' }, cfg);
     expect(r.passed).toBe(true);
     expect(r.checks.map((c) => c.code)).toEqual([
       'RISK_LEVEL_BLOCKED',
+      'LIVE_BLOCKED',
       'STAKE_BELOW_MIN',
       'STAKE_ABOVE_MAX',
       'PAYOUT_ABOVE_MAX',
@@ -299,14 +336,32 @@ describe('evaluateLimits — exact boundaries (at the limit passes, one unit pas
     expect(ko.failed?.code).toBe(code);
   });
 
-  it('CRITICAL caps scale exactly (10 % applied to the cent)', () => {
-    const cap = 50_000n;
-    const at = input({ stake: cap, potentialPayout: cap * 2n, liability: cap });
-    expect(evaluateLimits(at, { ...scoreRisk(at, cfg), level: 'CRITICAL' }, cfg).passed).toBe(true);
-    const over = input({ stake: cap + 1n, potentialPayout: (cap + 1n) * 2n, liability: cap + 1n });
-    expect(
-      evaluateLimits(over, { ...scoreRisk(over, cfg), level: 'CRITICAL' }, cfg).failed?.code,
-    ).toBe('STAKE_ABOVE_MAX');
+  it.each([
+    ['CRITICAL', 0, 50_000n],
+    ['HIGH', 1, 125_000n], // HIGH 50 % x live 50 %
+  ] as const)('%s caps scale exactly (factor applied to the cent)', (level, live, cap) => {
+    const at = input({
+      stake: cap,
+      potentialPayout: cap * 2n,
+      liability: cap,
+      liveSelections: live,
+    });
+    expect(evaluateLimits(at, { ...scoreRisk(at, cfg), level }, cfg).passed).toBe(true);
+    const over = input({
+      stake: cap + 1n,
+      potentialPayout: (cap + 1n) * 2n,
+      liability: cap + 1n,
+      liveSelections: live,
+    });
+    expect(evaluateLimits(over, { ...scoreRisk(over, cfg), level }, cfg).failed?.code).toBe(
+      'STAKE_ABOVE_MAX',
+    );
+  });
+
+  it('a live factor of 0 does not touch pre-match bets', () => {
+    const noLive: RiskConfig = { ...cfg, liveFactorBps: 0 };
+    const i = input();
+    expect(evaluateLimits(i, { ...scoreRisk(i, noLive), level: 'LOW' }, noLive).passed).toBe(true);
   });
 });
 

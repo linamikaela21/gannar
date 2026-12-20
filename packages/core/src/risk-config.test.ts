@@ -55,4 +55,16 @@ describe('riskConfigSchema', () => {
     };
     expect(riskConfigSchema.safeParse(cfg2).success).toBe(false);
   });
+
+  it('liveFactorBps defaults to 50 % for versions saved before it existed, bounded 0..10000', () => {
+    const old: Record<string, unknown> = { ...DEFAULT_RISK_CONFIG };
+    delete old.liveFactorBps;
+    expect(riskConfigSchema.parse(old).liveFactorBps).toBe(5_000);
+    expect(DEFAULT_RISK_CONFIG.liveFactorBps).toBe(5_000);
+    for (const bad of [-1, 10_001, 1.5]) {
+      expect(
+        riskConfigSchema.safeParse({ ...DEFAULT_RISK_CONFIG, liveFactorBps: bad }).success,
+      ).toBe(false);
+    }
+  });
 });

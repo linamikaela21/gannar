@@ -17,6 +17,7 @@ describe('rejectionMessage', () => {
     'MARKET_LIABILITY',
     'GLOBAL_LIABILITY',
     'RISK_LEVEL_BLOCKED',
+    'LIVE_BLOCKED',
   ])('has a specific message for %s', (code) => {
     const text = rejectionMessage(code);
     expect(text).not.toContain(code);

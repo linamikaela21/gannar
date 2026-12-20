@@ -56,7 +56,8 @@ export type LimitCode =
   | 'PAYOUT_ABOVE_MAX'
   | 'ODDS_ABOVE_MAX'
   | 'PLAYER_LIABILITY'
-  | 'RISK_LEVEL_BLOCKED';
+  | 'RISK_LEVEL_BLOCKED'
+  | 'LIVE_BLOCKED';
 
 export interface LimitCheck {
   code: LimitCode;

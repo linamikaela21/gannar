@@ -54,6 +54,7 @@ const LIMIT_LABEL: Record<string, string> = {
   ODDS_ABOVE_MAX: 'Cuota máxima',
   PLAYER_LIABILITY: 'Exposición del jugador',
   RISK_LEVEL_BLOCKED: 'Nivel de riesgo',
+  LIVE_BLOCKED: 'Apuestas en vivo',
   EVENT_LIABILITY: 'Exposición por evento',
   MARKET_LIABILITY: 'Exposición por mercado',
   GLOBAL_LIABILITY: 'Exposición global',
@@ -74,6 +75,7 @@ const REASON_LABEL: Record<string, string> = {
   MARKET_LIABILITY: 'Exposición del mercado al límite',
   GLOBAL_LIABILITY: 'Exposición global al límite',
   RISK_LEVEL_BLOCKED: 'Bloqueada por nivel de riesgo',
+  LIVE_BLOCKED: 'Apuestas en vivo bloqueadas',
   PAYOUT_MISMATCH: 'Pago potencial inconsistente',
   CANCELLED_BEFORE_RESERVE: 'Cancelada antes de reservar',
 };
