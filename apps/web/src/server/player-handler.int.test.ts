@@ -1,15 +1,25 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateMatches, type Match } from '@gannar/core';
 import { createTestDb, type TestDb } from '@gannar/db/testing';
-import { handlePlayer, playerLimits, type PlayerAction, type PlayerDeps } from './player-handler';
+import type { DemoMatchView } from './player-bff';
+import {
+  demoSchedule,
+  handlePlayer,
+  playerLimits,
+  type PlayerAction,
+  type PlayerDeps,
+} from './player-handler';
 
 const KEY = 'test-provider-key-123';
+// 12:00:30 → matches kick off at 12:01 … 12:05, live for 3 min.
+const T0 = new Date('2030-01-01T12:00:30Z');
 let db: TestDb;
 let deps: PlayerDeps;
-const [m] = generateMatches(321) as [Match];
-const offer = m.markets[0];
-const selections = [{ eventId: m.eventId, market: offer?.market ?? '' }];
+let clock = T0;
+const deferred: (() => Promise<unknown>)[] = [];
+let selections: { eventId: string; market: string }[] = [];
+
+type MatchesBody = { now: string; matches: DemoMatchView[] };
 
 beforeAll(async () => {
   db = await createTestDb(10);
@@ -18,8 +28,14 @@ beforeAll(async () => {
     sessionSecret: 'a-test-secret-of-32-characters!!',
     apiKeySha256: createHash('sha256').update(KEY).digest('hex'),
     limits: { createPerHour: 1000, betsPerMinute: 1000 },
+    schedule: { slotSec: 60, leadSec: 300, liveSec: 180 },
+    now: () => clock,
+    defer: (task) => deferred.push(task),
     log: () => undefined,
   };
+  const body = (await (await browser()({ kind: 'matches' })).json()) as MatchesBody;
+  const [m] = body.matches;
+  selections = [{ eventId: m?.eventId ?? '', market: m?.markets[0]?.market ?? '' }];
 });
 afterAll(async () => {
   await db.close();
@@ -68,7 +84,7 @@ describe('player isolation (H-2)', () => {
     expect(await (await browser()({ kind: 'list' })).json()).toEqual([]);
   });
 
-  it("refuses to show, bet as or finish another browser's player", async () => {
+  it("refuses to show or bet as another browser's player", async () => {
     const alice = browser();
     const mallory = browser();
     const a = await create(alice);
@@ -84,9 +100,6 @@ describe('player isolation (H-2)', () => {
 
     const placed = await alice({ kind: 'bet' }, { playerId: a, stake: '1.00', selections });
     expect(placed.status).toBe(200);
-    const { reserveId } = (await placed.json()) as { reserveId: string };
-    expect((await mallory({ kind: 'finish', reserveId }, { playerId: a })).status).toBe(404);
-    expect((await alice({ kind: 'finish', reserveId }, { playerId: a })).status).toBe(200);
   });
 
   it('ignores a forged session cookie', async () => {
@@ -120,18 +133,66 @@ describe('rate limiting (H-2)', () => {
     expect(provider.status).toBe(200);
   });
 
-  it('caps bets and finishes per IP', async () => {
+  it('caps bets per IP', async () => {
     const call = browser('203.0.113.20', () => ({
       ...deps,
       limits: { createPerHour: 1000, betsPerMinute: 1 },
     }));
     const id = await create(call);
-    // Another match: the one in `selections` was finished above, so it takes no new bets.
-    const [other] = generateMatches(322) as [Match];
-    const fresh = [{ eventId: other.eventId, market: other.markets[0]?.market ?? '' }];
-    const body = { playerId: id, stake: '1.00', selections: fresh };
+    const body = { playerId: id, stake: '1.00', selections };
     expect((await call({ kind: 'bet' }, body)).status).toBe(200);
     expect((await call({ kind: 'bet' }, body)).status).toBe(429);
+  });
+});
+
+describe('matches', () => {
+  it('lists the matches for anyone, with the server time, and closes bets at kick-off', async () => {
+    const call = browser('198.51.100.30');
+    const body = (await (await call({ kind: 'matches' })).json()) as MatchesBody;
+    expect(body.now).toBe(T0.toISOString());
+    expect(body.matches[0]).toMatchObject({ state: 'UPCOMING', isLive: false });
+
+    const id = await create(call);
+    clock = new Date('2030-01-01T12:01:10Z'); // the first match kicked off at 12:01
+    try {
+      const late = await call({ kind: 'bet' }, { playerId: id, stake: '1.00', selections });
+      expect(late.status).toBe(409);
+      expect(((await late.json()) as { error: string }).error).toMatch(/ya empezó/);
+    } finally {
+      clock = T0;
+    }
+  });
+
+  it('runs the worker in the background when a match has ended without a result', async () => {
+    const call = browser('198.51.100.31');
+    deferred.length = 0;
+    await call({ kind: 'matches' });
+    expect(deferred).toHaveLength(0);
+
+    clock = new Date('2030-01-01T12:04:05Z'); // the 12:01 match ended at 12:04
+    try {
+      await call({ kind: 'matches' });
+      expect(deferred).toHaveLength(1);
+      await deferred[0]?.();
+    } finally {
+      clock = T0;
+    }
+    const { rows } = await db.pool.query<{ outcome: string | null }>(
+      'SELECT outcome FROM demo_matches WHERE event_id = $1',
+      [selections[0]?.eventId],
+    );
+    expect(rows[0]?.outcome).toMatch(/^(HOME|DRAW|AWAY)$/);
+  });
+});
+
+describe('demoSchedule', () => {
+  it('defaults to a match every minute, 5 min ahead, 3 min live; overridable for tests', () => {
+    expect(demoSchedule({})).toEqual({ slotSec: 60, leadSec: 300, liveSec: 180 });
+    expect(demoSchedule({ DEMO_SLOT_SEC: '10', DEMO_LEAD_SEC: '30', DEMO_LIVE_SEC: 'x' })).toEqual({
+      slotSec: 10,
+      leadSec: 30,
+      liveSec: 180,
+    });
   });
 });
 

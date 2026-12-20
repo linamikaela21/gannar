@@ -10,3 +10,4 @@ export * from './config-diff';
 export * from './fixtures';
 export * from './simulator';
 export * from './logger';
+export * from './demo-schedule';

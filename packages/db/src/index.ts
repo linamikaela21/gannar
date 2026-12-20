@@ -15,3 +15,4 @@ export * from './backoffice';
 export * from './health';
 export * from './player-gate';
 export * from './rate-limit';
+export * from './demo-matches';

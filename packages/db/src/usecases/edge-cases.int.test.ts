@@ -354,6 +354,27 @@ describe('risk rules at the exact limit (inside reserve, against Postgres)', () 
     await setConfig((c) => c);
   });
 
+  it('live bets: the live factor halves the caps inside reserve; 0 rejects with LIVE_BLOCKED', async () => {
+    await setConfig((c) => c);
+    // 3000.00 is within maxStake 5000.00 pre-match, above 2500.00 live (5000 x 50 %).
+    const pre = await reserve(db.pool, bet(await newPlayer(), { stake: '3000.00', odds: '2.00' }));
+    expect(pre.body.status).toBe('ACCEPTED');
+    const live = await reserve(
+      db.pool,
+      bet(await newPlayer(), { stake: '3000.00', odds: '2.00', isLive: true, eventId: 'E-l2' }),
+    );
+    expect(live.body).toMatchObject({ status: 'REJECTED', reasonCode: 'STAKE_ABOVE_MAX' });
+
+    await setConfig((c) => ({ ...c, liveFactorBps: 0 }));
+    const p = await newPlayer(10_000n);
+    const blocked = await reserve(db.pool, bet(p, { isLive: true, eventId: 'E-l3' }));
+    expect(blocked.body).toMatchObject({ status: 'REJECTED', reasonCode: 'LIVE_BLOCKED' });
+    expect(await getBalance(db.pool, p)).toEqual({ available: 10_000n, reserved: 0n });
+    // Pre-match bets are unaffected by a live factor of 0.
+    expect((await reserve(db.pool, bet(p, { eventId: 'E-l3' }))).body.status).toBe('ACCEPTED');
+    await setConfig((c) => c);
+  });
+
   it('payout check tolerates one cent of rounding per selection and no more', async () => {
     const p = await newPlayer();
     // 10.00 x 2.55 = 25.50

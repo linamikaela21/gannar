@@ -78,8 +78,8 @@ describe('buildOpenApiSpec', () => {
     expect(ids.every((id) => typeof id === 'string' && id.length > 0)).toBe(true);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ops.every((op) => Array.isArray(op.security))).toBe(true);
-    expect(spec.paths['/api/player/bets/{reserveId}/finish']?.post).toMatchObject({
-      operationId: 'postPlayerBetsFinish',
+    expect(spec.paths['/api/player/players/{playerId}']?.get).toMatchObject({
+      operationId: 'getPlayerPlayersByPlayerId',
       security: [],
     });
   });

@@ -1,18 +1,28 @@
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  betResult,
   computePayout,
-  drawOutcome,
-  findMatch,
-  findOffer,
+  type DemoMarket,
+  type DemoOfferRefusal,
+  type DemoSchedule,
   formatMoney,
   isMoney,
   type MatchOutcome,
+  type MatchState,
+  matchState,
   parseMoney,
   parseOdds,
+  resolveDemoOffer,
   type Selection,
 } from '@gannar/core';
-import { createPlayer, debit, getBalance, processSettlement, reserve, settle } from '@gannar/db';
+import {
+  createPlayer,
+  debit,
+  ensureDemoSchedule,
+  getBalance,
+  getDemoMatches,
+  listDemoMatches,
+  reserve,
+} from '@gannar/db';
 import type pg from 'pg';
 
 /**
@@ -152,6 +162,53 @@ export async function getPlayerView(
   };
 }
 
+export interface DemoMatchView {
+  eventId: string;
+  home: string;
+  away: string;
+  startsAt: string;
+  endsAt: string;
+  state: MatchState;
+  /** Markets open right now: pre-match before kick-off, live while live, none once ended. */
+  markets: DemoMarket[];
+  isLive: boolean;
+  /** Drawn by the worker once the match has ended. */
+  outcome: MatchOutcome | null;
+}
+
+/**
+ * The demo's matches at `now` (server clock), opening the upcoming ones first. `due` is true
+ * when a match has ended but has no result yet: the caller should run the worker soon.
+ */
+export async function listMatches(
+  pool: pg.Pool,
+  now: Date,
+  schedule: DemoSchedule,
+): Promise<{ now: string; due: boolean; matches: DemoMatchView[] }> {
+  await ensureDemoSchedule(pool, now, schedule);
+  // Finished matches stay listed, with their result, for two slots (2 min by default).
+  const rows = await listDemoMatches(pool, now, 2 * schedule.slotSec);
+  const matches = rows.map((m): DemoMatchView => {
+    const state = matchState(m, now);
+    return {
+      eventId: m.eventId,
+      home: m.home,
+      away: m.away,
+      startsAt: m.startsAt.toISOString(),
+      endsAt: m.endsAt.toISOString(),
+      state,
+      markets: state === 'UPCOMING' ? m.markets : state === 'LIVE' ? m.liveMarkets : [],
+      isLive: state === 'LIVE',
+      outcome: m.outcome,
+    };
+  });
+  return {
+    now: now.toISOString(),
+    due: matches.some((m) => m.state === 'FINISHED' && m.outcome === null),
+    matches,
+  };
+}
+
 export interface PlaceBetInput {
   playerId: string;
   stake: string;
@@ -167,17 +224,16 @@ export interface PlaceBetResult {
   available: string;
 }
 
-export async function placeBet(pool: pg.Pool, input: PlaceBetInput): Promise<PlaceBetResult> {
+export async function placeBet(
+  pool: pg.Pool,
+  input: PlaceBetInput,
+  now: Date,
+): Promise<PlaceBetResult> {
   if (!isMoney(input.stake) || parseMoney(input.stake) <= 0n) {
     throw new PlayerError('Monto inválido');
   }
   if (input.selections.length === 0) throw new PlayerError('El cupón está vacío');
-  const selections = resolveSelections(input.selections);
-  const finished = await pool.query(
-    'SELECT 1 FROM demo_event_results WHERE event_id = ANY($1::text[]) LIMIT 1',
-    [selections.map((s) => s.eventId)],
-  );
-  if (finished.rowCount) throw new PlayerError('El partido ya terminó', 409);
+  const selections = await resolveSelections(pool, input.selections, now);
 
   const reserveId = `web-${randomUUID()}`;
   const stake = parseMoney(input.stake);
@@ -221,88 +277,32 @@ export async function placeBet(pool: pg.Pool, input: PlaceBetInput): Promise<Pla
   };
 }
 
-/** Maps each selection to the server offer; anything not offered is a 400. */
-function resolveSelections(input: readonly Partial<Selection>[]): Selection[] {
+const REFUSAL: Record<DemoOfferRefusal, [string, 400 | 409]> = {
+  NOT_OFFERED: ['Mercado inexistente', 400],
+  PREMATCH_CLOSED: ['El partido ya empezó: apostá en los mercados en vivo', 409],
+  NOT_STARTED: ['El partido todavía no empezó', 409],
+  FINISHED: ['El partido ya terminó', 409],
+};
+const refused = (reason: DemoOfferRefusal) => new PlayerError(...REFUSAL[reason]);
+
+/**
+ * Maps each selection to the server offer at `now` (odds and live flag from the server, never
+ * the client). Not offered → 400; offered but closed at this time → 409.
+ */
+async function resolveSelections(
+  pool: pg.Pool,
+  input: readonly Partial<Selection>[],
+  now: Date,
+): Promise<Selection[]> {
+  const ids = input.flatMap((s) => (typeof s.eventId === 'string' ? [s.eventId] : []));
+  const matches = await getDemoMatches(pool, ids);
   return input.map((s) => {
-    const offer =
-      typeof s.eventId === 'string' && typeof s.market === 'string'
-        ? findOffer(s.eventId, s.market)
-        : undefined;
-    if (!offer) throw new PlayerError('Mercado inexistente');
-    return offer;
+    const match = typeof s.eventId === 'string' ? matches.get(s.eventId) : undefined;
+    if (!match || typeof s.market !== 'string') throw refused('NOT_OFFERED');
+    const r = resolveDemoOffer(match, s.market, now);
+    if (!r.ok) throw refused(r.reason);
+    return r.offer;
   });
-}
-
-/**
- * The stored result of each event, drawing (with a CSPRNG, weighted by the offered odds) and
- * storing it for events that have none yet. Concurrent first finishes agree: ON CONFLICT keeps
- * the first row and both read it back.
- */
-async function eventResults(
-  pool: pg.Pool,
-  eventIds: readonly string[],
-): Promise<Map<string, MatchOutcome>> {
-  const ids = [...new Set(eventIds)];
-  const drawn = ids.map((id) => {
-    const match = findMatch(id);
-    if (!match) throw new PlayerError('Mercado inexistente');
-    return drawOutcome(match, randomInt(1_000_000) / 1_000_000);
-  });
-  await pool.query(
-    `INSERT INTO demo_event_results (event_id, outcome)
-     SELECT * FROM unnest($1::text[], $2::text[]) ON CONFLICT (event_id) DO NOTHING`,
-    [ids, drawn],
-  );
-  const { rows } = await pool.query<{ event_id: string; outcome: MatchOutcome }>(
-    'SELECT event_id, outcome FROM demo_event_results WHERE event_id = ANY($1::text[])',
-    [ids],
-  );
-  return new Map(rows.map((r) => [r.event_id, r.outcome]));
-}
-
-/**
- * "Finishes" the matches of a debited bet: the result is the stored (or newly drawn) result of
- * each event, sent through settle + processSettlement (the same path as a provider settle).
- */
-export async function finishBet(
-  pool: pg.Pool,
-  input: { playerId: string; reserveId: string },
-): Promise<{ status: string; payout: string }> {
-  const { rows } = await pool.query<{
-    player_id: string;
-    status: string;
-    potential_payout: string;
-    selections: Selection[];
-  }>('SELECT player_id, status, potential_payout, selections FROM bets WHERE reserve_id = $1', [
-    input.reserveId,
-  ]);
-  const bet = rows[0];
-  if (bet?.player_id !== input.playerId) throw new PlayerError('Apuesta inexistente', 404);
-  if (bet.status.startsWith('SETTLED_')) {
-    return {
-      status: bet.status,
-      payout: bet.status === 'SETTLED_WON' ? bet.potential_payout : '0.00',
-    };
-  }
-  if (bet.status !== 'DEBITED') throw new PlayerError('La apuesta no está abierta', 409);
-
-  const results = await eventResults(
-    pool,
-    bet.selections.map((s) => s.eventId),
-  );
-  const result = betResult(bet.selections, (id) => results.get(id) ?? 'HOME');
-  const payout = result === 'WON' ? bet.potential_payout : '0.00';
-  const stored = await settle(pool, {
-    reserveId: input.reserveId,
-    playerId: input.playerId,
-    result,
-    ...(result === 'WON' ? { payout } : {}),
-  });
-  if (stored.httpStatus >= 400) {
-    throw new PlayerError('No se pudo liquidar la apuesta', 409);
-  }
-  await processSettlement(pool, input.reserveId);
-  return { status: `SETTLED_${result}`, payout };
 }
 
 /** Parses a JSON body, turning malformed input into a 400 PlayerError. */

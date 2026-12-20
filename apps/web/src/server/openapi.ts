@@ -182,9 +182,10 @@ Todas las operaciones son **idempotentes por \`reserveId\` + operación**: un re
     description: `Público, sin cuentas (jugadores de demo). Usa los mismos casos de uso que la API del proveedor.
 
 - **Sesión:** al crear un jugador, la respuesta agrega su id a la cookie \`gannar_players\` (httpOnly, firmada con \`PLAYER_SESSION_SECRET\`, hasta 20 jugadores). Todas las rutas solo actúan sobre los jugadores de esa cookie; un jugador ajeno o inexistente → \`404\`.
-- **Límites por IP:** 20 jugadores nuevos por hora y 60 apuestas o finalizaciones por minuto (\`PLAYER_CREATE_LIMIT_PER_HOUR\`, \`PLAYER_BET_LIMIT_PER_MINUTE\`). Al superarlos → \`429\` con \`Retry-After\`. Con la API key del proveedor, crear jugadores no tiene límite (k6 y el simulador por CLI).
+- **Límites por IP:** 20 jugadores nuevos por hora y 60 apuestas por minuto (\`PLAYER_CREATE_LIMIT_PER_HOUR\`, \`PLAYER_BET_LIMIT_PER_MINUTE\`). Al superarlos → \`429\` con \`Retry-After\`. Con la API key del proveedor, crear jugadores no tiene límite (k6 y el simulador por CLI).
 - Sin \`PLAYER_SESSION_SECRET\` la API responde \`503\`.
-- El servidor no confía en el cliente para el precio ni el resultado: de cada selección solo usa \`eventId\` y \`market\` (la cuota y \`isLive\` salen de la oferta del servidor), y el resultado de un partido se sortea en el servidor la primera vez que se finaliza una apuesta sobre él (queda en \`demo_event_results\`; desde ahí apostar sobre ese partido → \`409\`).`,
+- El servidor no confía en el cliente para el precio ni el resultado: de cada selección solo usa \`eventId\` y \`market\` (la cuota y \`isLive\` salen de la oferta del servidor según la hora del servidor).
+- **Partidos con horario:** empieza un partido nuevo por minuto; se ofrece 5 minutos antes con mercados previos (\`1X2:HOME\`…), dura 3 minutos en vivo con mercados en vivo (\`LIVE:1X2:HOME\`…, más margen y límites de riesgo más estrictos) y termina para todos a la vez. Al terminar, el worker sortea el resultado una sola vez y liquida todas las apuestas abiertas del partido por el mismo camino que un \`settle\` del proveedor.`,
   },
   {
     name: 'Back office',
@@ -405,17 +406,32 @@ const PATHS: OpenApiSpec['paths'] = {
   '/api/player/matches': {
     get: {
       tags: ['Jugador (BFF)'],
-      summary: 'Partidos y cuotas generados',
-      parameters: [
-        query('seed', 'Semilla (entero > 0) que hace la oferta reproducible; sin ella, al azar', {
-          type: 'integer',
-          minimum: 1,
-        }),
-      ],
+      summary: 'Partidos con horario y su estado',
+      description:
+        'Por empezar, en vivo y terminados hace menos de 2 minutos (con su resultado). `markets` son los mercados abiertos ahora: previos antes del inicio, en vivo durante el partido, ninguno al terminar. El estado sale de la hora del servidor (`now`).',
       responses: {
-        '200': reply('Oferta', {
+        '200': reply('Partidos', {
           type: 'object',
-          properties: { seed: { type: 'integer' }, matches: { type: 'array', items: ANY_OBJECT } },
+          properties: {
+            now: { type: 'string', format: 'date-time' },
+            matches: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  eventId: { type: 'string' },
+                  home: { type: 'string' },
+                  away: { type: 'string' },
+                  startsAt: { type: 'string', format: 'date-time' },
+                  endsAt: { type: 'string', format: 'date-time' },
+                  state: { enum: ['UPCOMING', 'LIVE', 'FINISHED'] },
+                  isLive: { type: 'boolean' },
+                  outcome: { enum: ['HOME', 'DRAW', 'AWAY', null] },
+                  markets: { type: 'array', items: ANY_OBJECT },
+                },
+              },
+            },
+          },
         }),
       },
     },
@@ -425,7 +441,7 @@ const PATHS: OpenApiSpec['paths'] = {
       tags: ['Jugador (BFF)'],
       summary: 'Apuesta (reserve + debit)',
       description:
-        'De cada selección solo se usan `eventId` y `market`. Un evento o mercado que no se ofreció → `400`; un partido ya terminado → `409`.',
+        'De cada selección solo se usan `eventId` y `market`. Un evento o mercado que no se ofreció → `400`; un mercado cerrado a esta hora (previo después del inicio, en vivo antes del inicio, cualquiera después del final) → `409`.',
       requestBody: {
         required: true,
         ...json(
@@ -449,7 +465,7 @@ const PATHS: OpenApiSpec['paths'] = {
           {
             playerId: 'demo-0123456789',
             stake: '10.00',
-            selections: [{ eventId: 'E-1', market: '1X2:home' }],
+            selections: [{ eventId: 'm-29440861', market: '1X2:HOME' }],
           },
         ),
       },
@@ -465,37 +481,11 @@ const PATHS: OpenApiSpec['paths'] = {
           },
         }),
         '400': reply('JSON, monto o mercado inválido'),
-        '409': reply('Partido terminado o no se pudo debitar'),
+        '409': reply('Mercado cerrado a esta hora o no se pudo debitar'),
         ...PLAYER_ERRORS,
       },
     },
   },
-  '/api/player/bets/{reserveId}/finish': {
-    post: {
-      tags: ['Jugador (BFF)'],
-      summary: 'Finaliza el partido y liquida la apuesta',
-      parameters: [pathParam('reserveId', 'Apuesta devuelta por `POST /api/player/bets`')],
-      requestBody: {
-        required: true,
-        ...json(
-          { type: 'object', required: ['playerId'], properties: { playerId: { type: 'string' } } },
-          { playerId: 'demo-0123456789' },
-        ),
-      },
-      responses: {
-        '200': reply('Liquidada (o ya lo estaba)', {
-          type: 'object',
-          properties: {
-            status: { enum: ['SETTLED_WON', 'SETTLED_LOST'] },
-            payout: ref('Money'),
-          },
-        }),
-        '409': reply('La apuesta no está abierta'),
-        ...PLAYER_ERRORS,
-      },
-    },
-  },
-
   '/api/admin/me': {
     get: {
       tags: ['Back office'],
@@ -713,7 +703,7 @@ const pascal = (word: string): string =>
     .join('');
 
 /**
- * `post` + `/api/player/bets/{reserveId}/finish` → `postPlayerBetsFinish`. A trailing path
+ * `post` + `/api/player/bets` → `postPlayerBets`. A trailing path
  * parameter becomes `By<Name>` so it differs from the collection (`getAdminDecisionsById`).
  */
 function operationId(method: string, path: string): string {

@@ -22,7 +22,7 @@ export interface Match {
   markets: MarketOdds[];
 }
 
-const TEAMS = [
+export const TEAMS = [
   'Atlético Norte',
   'Deportivo Sur',
   'Racing Club Este',
@@ -45,15 +45,7 @@ export function generateMatches(seed: number): Match[] {
   const rand = mulberry32(seed);
   const teams = shuffle(TEAMS, rand);
   return Array.from({ length: MATCHES_PER_SEED }, (_, i) => {
-    const pHome = 0.2 + rand() * 0.45;
-    const pDraw = 0.18 + rand() * 0.12;
-    const pAway = Math.max(0.08, 1 - pHome - pDraw);
-    const total = pHome + pDraw + pAway;
-    const probabilities: Record<MatchOutcome, number> = {
-      HOME: pHome / total,
-      DRAW: pDraw / total,
-      AWAY: pAway / total,
-    };
+    const probabilities = matchProbabilities(rand);
     return {
       eventId: `ev-${String(seed)}-${String(i)}`,
       home: teams[2 * i] ?? 'Local',
@@ -66,6 +58,15 @@ export function generateMatches(seed: number): Match[] {
       })),
     };
   });
+}
+
+/** Fair probability of each outcome of a match, drawn from `rand` (they add up to 1). */
+export function matchProbabilities(rand: () => number): Record<MatchOutcome, number> {
+  const pHome = 0.2 + rand() * 0.45;
+  const pDraw = 0.18 + rand() * 0.12;
+  const pAway = Math.max(0.08, 1 - pHome - pDraw);
+  const total = pHome + pDraw + pAway;
+  return { HOME: pHome / total, DRAW: pDraw / total, AWAY: pAway / total };
 }
 
 export interface Offer {
@@ -97,7 +98,10 @@ export function findOffer(eventId: string, market: string): Offer | undefined {
  * Picks the result of a match from a uniform draw `r` in [0, 1), weighted by the implied
  * probability of each outcome (1 / odds), so the bookmaker margin holds on average.
  */
-export function drawOutcome(match: Pick<Match, 'markets'>, r: number): MatchOutcome {
+export function drawOutcome(
+  match: { markets: readonly { outcome: MatchOutcome; odds: string }[] },
+  r: number,
+): MatchOutcome {
   const weights = match.markets.map((k) => 1 / Number(k.odds));
   const total = weights.reduce((a, b) => a + b, 0);
   let acc = 0;
@@ -116,16 +120,22 @@ export function matchResult(eventId: string): MatchOutcome {
   return OUTCOMES[fnv1a(eventId) % OUTCOMES.length] ?? 'HOME';
 }
 
-/** A bet (single or combo) wins only if every selection matches its event's result. */
+/**
+ * A bet (single or combo) wins only if every selection matches its event's result. A live
+ * market (`LIVE:1X2:HOME`) wins on the same outcome as its pre-match one (`1X2:HOME`).
+ */
 export function betResult(
   selections: readonly { eventId: string; market: string }[],
   resultOf: (eventId: string) => MatchOutcome = matchResult,
 ): 'WON' | 'LOST' {
-  return selections.every((s) => s.market === `1X2:${resultOf(s.eventId)}`) ? 'WON' : 'LOST';
+  return selections.every((s) => s.market.replace(/^LIVE:/, '') === `1X2:${resultOf(s.eventId)}`)
+    ? 'WON'
+    : 'LOST';
 }
 
-function toOdds(probability: number): string {
-  const odds = Math.max(1.05, Math.min(50, 1 / (probability * MARGIN)));
+/** Decimal odds for a fair probability after the bookmaker margin, within 1.05..50. */
+export function toOdds(probability: number, margin = MARGIN): string {
+  const odds = Math.max(1.05, Math.min(50, 1 / (probability * margin)));
   return odds.toFixed(2);
 }
 
@@ -141,7 +151,7 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-function shuffle<T>(items: readonly T[], rand: () => number): T[] {
+export function shuffle<T>(items: readonly T[], rand: () => number): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));

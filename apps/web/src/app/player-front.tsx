@@ -1,17 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import type { Match, Selection } from '@gannar/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Selection } from '@gannar/core';
 import { Alert, Badge, Button, Card, Field, Logo, type Tone } from '@/components/ui';
 import { rejectionMessage } from './player-messages';
-import type { PlaceBetResult, PlayerSummary, PlayerView } from '@/server/player-bff';
+import type { DemoMatchView, PlaceBetResult, PlayerSummary, PlayerView } from '@/server/player-bff';
+
+type Match = DemoMatchView;
+type MatchesResponse = { now: string; matches: Match[] };
+/** Matches and the open bets refresh this often; a kick-off or an end refreshes at once. */
+const POLL_MS = 10_000;
 
 const OUTCOME_LABEL = { HOME: 'Local', DRAW: 'Empate', AWAY: 'Visitante' } as const;
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   RESERVED: { label: 'Reservada', tone: 'neutral' },
-  DEBITED: { label: 'Debitada', tone: 'neutral' },
+  DEBITED: { label: 'En juego', tone: 'neutral' },
   SETTLED_WON: { label: 'Ganada', tone: 'success' },
   SETTLED_LOST: { label: 'Perdida', tone: 'danger' },
   CANCELLED: { label: 'Cancelada', tone: 'warning' },
@@ -49,6 +54,34 @@ function payoutPreview(stake: string, items: CouponItem[]): string {
 
 const playerUrl = (id: string) => `/api/player/players/${encodeURIComponent(id)}`;
 
+/** `m:ss` until `target`, from the server-corrected clock. */
+function countdown(target: string, now: number): string {
+  const s = Math.max(0, Math.ceil((Date.parse(target) - now) / 1000));
+  return `${String(Math.floor(s / 60))}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** The state the clock says the match is in, which can be ahead of the last fetch. */
+function stateAt(m: Match, now: number): Match['state'] {
+  if (now < Date.parse(m.startsAt)) return 'UPCOMING';
+  if (now < Date.parse(m.endsAt)) return 'LIVE';
+  return 'FINISHED';
+}
+
+function MatchClock({ m, now }: { m: Match; now: number }) {
+  const state = stateAt(m, now);
+  if (state === 'UPCOMING') {
+    return <Badge tone="neutral">Empieza en {countdown(m.startsAt, now)}</Badge>;
+  }
+  if (state === 'LIVE') {
+    return <Badge tone="danger">EN VIVO · termina en {countdown(m.endsAt, now)}</Badge>;
+  }
+  return (
+    <Badge tone="success">
+      {m.outcome ? `Terminado · ${OUTCOME_LABEL[m.outcome]}` : 'Terminado · liquidando'}
+    </Badge>
+  );
+}
+
 /** Keeps the selected player in the URL (`?player=`), so a reload shows the same player. */
 function rememberPlayer(id: string): void {
   const url = new URL(window.location.href);
@@ -66,6 +99,10 @@ export function PlayerFront() {
   const [stake, setStake] = useState('10.00');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message>(null);
+  /** Server time minus browser time, so countdowns follow the server clock. */
+  const [offset, setOffset] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const fetchedAt = useRef(0);
 
   const refresh = useCallback(async (id: string) => {
     setView(id ? await api<PlayerView>(playerUrl(id)) : null);
@@ -82,19 +119,30 @@ export function PlayerFront() {
     }
   };
 
-  // Initial load: players, a fresh set of matches (new seed per load) and the first player.
+  const loadMatches = useCallback(async () => {
+    const res = await api<MatchesResponse>('/api/player/matches');
+    fetchedAt.current = Date.parse(res.now);
+    setOffset(Date.parse(res.now) - Date.now());
+    setMatches(res.matches);
+    // A pick whose market closed (kick-off, end) leaves the coupon.
+    const open = new Set(
+      res.matches.flatMap((m) => m.markets.map((k) => `${m.eventId}|${k.market}`)),
+    );
+    setCoupon((items) => items.filter((i) => open.has(`${i.eventId}|${i.market}`)));
+  }, []);
+
+  // Initial load: players, the scheduled matches and the first player.
   useEffect(() => {
     const load = { cancelled: false };
     // A function, so the check after each await is not narrowed away by TypeScript.
     const isCancelled = () => load.cancelled;
     void (async () => {
       try {
-        const [list, fixtures] = await Promise.all([
+        const [list] = await Promise.all([
           api<PlayerSummary[]>('/api/player/players'),
-          api<{ matches: Match[] }>('/api/player/matches'),
+          loadMatches(),
         ]);
         if (load.cancelled) return;
-        setMatches(fixtures.matches);
         // The player in the URL survives a reload, even if newer players were created since.
         const wanted = new URLSearchParams(window.location.search).get('player');
         const saved = wanted ? await api<PlayerView>(playerUrl(wanted)).catch(() => null) : null;
@@ -117,7 +165,29 @@ export function PlayerFront() {
     return () => {
       load.cancelled = true;
     };
-  }, [refresh]);
+  }, [refresh, loadMatches]);
+
+  // The clock: every second for the countdowns; a kick-off or an end since the last fetch, or
+  // POLL_MS without one, reloads the matches and the selected player's bets.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const t = Date.now() + offset;
+      setNow(t);
+      const boundary = matches.some((m) => stateAt(m, t) !== stateAt(m, fetchedAt.current));
+      const pending = matches.some((m) => m.state === 'FINISHED' && !m.outcome);
+      if (fetchedAt.current === 0) return;
+      const since = t - fetchedAt.current;
+      if (boundary || (pending && since >= 3000) || since >= POLL_MS) {
+        fetchedAt.current = t; // no second fetch while this one runs
+        void loadMatches()
+          .then(() => (playerId ? refresh(playerId) : undefined))
+          .catch(() => undefined);
+      }
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [matches, offset, playerId, loadMatches, refresh]);
 
   const selectPlayer = (id: string) =>
     run(async () => {
@@ -154,7 +224,7 @@ export function PlayerFront() {
           market: k.market,
           odds: k.odds,
           isLive: m.isLive,
-          label: `${m.home} – ${m.away}: ${OUTCOME_LABEL[k.outcome]}`,
+          label: `${m.home} – ${m.away}: ${OUTCOME_LABEL[k.outcome]}${m.isLive ? ' (en vivo)' : ''}`,
         },
       ];
     });
@@ -181,20 +251,6 @@ export function PlayerFront() {
           text: `Apuesta rechazada. ${rejectionMessage(res.reasonCode)}`,
         });
       }
-      await refresh(playerId);
-    });
-
-  const finish = (reserveId: string) =>
-    run(async () => {
-      const res = await api<{ status: string; payout: string }>(
-        `/api/player/bets/${encodeURIComponent(reserveId)}/finish`,
-        { method: 'POST', body: JSON.stringify({ playerId }) },
-      );
-      setMessage(
-        res.status === 'SETTLED_WON'
-          ? { tone: 'success', text: `¡Ganaste! Cobrás USD ${res.payout}` }
-          : { tone: 'danger', text: 'Apuesta perdida' },
-      );
       await refresh(playerId);
     });
 
@@ -239,9 +295,10 @@ export function PlayerFront() {
                 <strong>{m.home}</strong>
                 <span className="g-muted">vs</span>
                 <strong>{m.away}</strong>
-                {m.isLive && <Badge tone="danger">EN VIVO</Badge>}
+                <MatchClock m={m} now={now} />
               </div>
               <div className="g-match__odds">
+                {m.markets.length === 0 && <span className="g-muted">Sin mercados abiertos</span>}
                 {m.markets.map((k) => {
                   const on = picked.has(`${m.eventId}|${k.market}`);
                   return (
@@ -250,6 +307,7 @@ export function PlayerFront() {
                       type="button"
                       className={`g-odd${on ? ' g-odd--on' : ''}`}
                       aria-pressed={on}
+                      disabled={stateAt(m, now) !== m.state}
                       onClick={() => {
                         toggle(m, k);
                       }}
@@ -349,19 +407,13 @@ export function PlayerFront() {
                             : `máx. USD ${a.potentialPayout}`}
                         </td>
                         <td>
-                          {a.status === 'DEBITED' ? (
-                            <Button
-                              variant="secondary"
-                              onClick={() => void finish(a.reserveId)}
-                              disabled={busy}
-                            >
-                              Finalizar partido
-                            </Button>
-                          ) : (
-                            <span className="g-muted">
-                              {a.status === 'REJECTED' ? rejectionMessage(a.reasonCode) : ''}
-                            </span>
-                          )}
+                          <span className="g-muted">
+                            {a.status === 'REJECTED'
+                              ? rejectionMessage(a.reasonCode)
+                              : a.status === 'DEBITED'
+                                ? 'Se liquida al terminar el partido'
+                                : ''}
+                          </span>
                         </td>
                       </tr>
                     );

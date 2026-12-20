@@ -19,7 +19,8 @@ Servicio que decide en tiempo real si acepta una apuesta (riesgo + límites) y m
 - **`reserve`** decide en una sola transacción de Postgres: idempotencia por `reserveId` + hash del payload, lock del jugador, score de riesgo 0–100 (nivel LOW/MEDIUM/HIGH/CRITICAL), hard limits (saldo, stake, cuota, payout, liability por jugador/evento/mercado/global) y reserva de fondos y exposición. Cada decisión queda registrada con su motivo, señales, límites evaluados y la versión de reglas usada.
 - **`settle`** se persiste antes de responder (`202`) en `settlement_inbox` y lo aplica un worker con `SKIP LOCKED` + leases; si llega antes del `debit`, espera. Nunca se paga dos veces.
 - **Saldos** en `NUMERIC` con `CHECK ≥ 0` y un **ledger append-only** (un trigger bloquea UPDATE/DELETE). `npm run verify:ledger` comprueba que el ledger y los saldos cuadran.
-- **Reglas** versionadas y editables desde el back office (sin deploy); la siguiente apuesta usa la nueva versión.
+- **Reglas** versionadas y editables desde el back office (sin deploy); la siguiente apuesta usa la nueva versión. Una apuesta con alguna selección en vivo tiene topes más bajos (factor en vivo, 50 % por defecto).
+- **Partidos de la demo con horario:** empieza uno nuevo **cada minuto**; se puede apostar desde 5 minutos antes con mercados previos, durante los 3 minutos en vivo solo con mercados en vivo (cuotas con más margen) y al terminar ya no. El partido termina para todos a la vez: el worker sortea el resultado una sola vez y liquida todas sus apuestas por el mismo camino que un `settle` del proveedor. La hora del servidor decide el estado.
 - **Stack:** Next.js 16 (front, back office, API) · Postgres (Neon en producción) · worker Node · Auth0 · Vercel. Detalle y alternativas descartadas en los [ADRs](docs/adr/README.md).
 
 ## Requisitos
@@ -98,7 +99,7 @@ Logs: web y worker escriben una línea JSON por evento en stdout; el nivel se co
 
 - **Unitarios** (Vitest, `packages/core`): dinero en centavos `bigint`, máquina de estados completa, schemas, motor de riesgo y límites.
 - **Integración** (Vitest contra Postgres real en Docker, `packages/db`): idempotencia con peticiones concurrentes, saldo insuficiente bajo concurrencia, exposición con cientos de reservas simultáneas sobre el mismo evento, settle antes del debit, worker que cae a mitad de lote sin doble pago, cambios de reglas.
-- **E2E** (Playwright): apuesta aceptada/rechazada/liquidada, acceso por rol al back office, jugadores y decisiones, editor de reglas, simulador.
+- **E2E** (Playwright, con un calendario corto: un partido cada 10 s): apuesta aceptada/rechazada, liquidación automática al terminar el partido, acceso por rol al back office, jugadores y decisiones, editor de reglas, simulador.
 - **CI** (GitHub Actions): formato, lint, typecheck, unitarios, integración, E2E y build en cada push.
 
 ## Pruebas de carga
@@ -125,6 +126,7 @@ Desde esta corrección todos los resúmenes de k6 exportan p99 (`--summary-trend
 ## Limitaciones conocidas
 
 - 1.000 RPS sostenidos no se demostraron en local (ver arriba).
-- En producción (Vercel Hobby + Neon Free) el worker corre con `after()` y un cron externo cada minuto: una liquidación sin tráfico posterior puede tardar hasta ~1 min ([ADR-3](docs/adr/0003-durable-settlement-without-worker.md)).
+- En producción (Vercel Hobby + Neon Free) el worker corre con `after()` y un cron externo cada minuto: una liquidación sin tráfico posterior puede tardar hasta ~1 min ([ADR-3](docs/adr/0003-durable-settlement-without-worker.md)). Con el front abierto, un partido terminado se liquida en segundos (la consulta de partidos dispara el worker con `after()`).
+- Las cuotas en vivo no cambian durante el partido: tienen más margen que las previas, pero no siguen un marcador simulado.
 - Sin reset de datos de demo: el ledger es la prueba de consistencia; para una demo limpia se crean jugadores nuevos ([ADR-7](docs/adr/0007-no-demo-reset.md)).
 - Los pesos y umbrales del motor de riesgo son supuestos razonables para la prueba, no calibrados con datos reales ([ADR-5](docs/adr/0005-risk-engine-and-versioned-config.md)).

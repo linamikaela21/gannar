@@ -1,6 +1,7 @@
 import { transition } from '@gannar/core';
 import type pg from 'pg';
 import { applyMovement, lockBet, lockPlayer, setBetStatus } from './bets';
+import { settleDemoMatches } from './demo-matches';
 import { releaseExposure } from './exposure';
 import { withTransaction } from './tx';
 import { processSettlement } from './usecases/settle';
@@ -105,11 +106,20 @@ export async function expireReservations(
   return results.filter(Boolean).length;
 }
 
-/** One unit of worker work: a leased batch of settlements, then expirations. */
+/**
+ * One unit of worker work: settle the demo matches that ended (their results enter the inbox),
+ * then a leased batch of settlements, then expirations.
+ */
 export async function runWorkerTick(
   pool: pg.Pool,
   opts: { owner: string; batch: number; leaseSec: number; concurrency: number },
 ): Promise<TickResult> {
+  // The player demo must never hold up provider settlements: a failure here is counted and
+  // retried on the next tick.
+  const demoFailed = await settleDemoMatches(pool, new Date(), { limit: opts.batch }).then(
+    () => false,
+    () => true,
+  );
   const ids = await claimSettlements(pool, opts.owner, {
     limit: opts.batch,
     leaseSec: opts.leaseSec,
@@ -120,7 +130,7 @@ export async function runWorkerTick(
     waiting: 0,
     failed: 0,
     discarded: 0,
-    errors: 0,
+    errors: demoFailed ? 1 : 0,
     expired: 0,
   };
   await mapLimit(ids, opts.concurrency, async (id) => {

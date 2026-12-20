@@ -322,16 +322,27 @@ a {
 /* Back office */
 .g-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  /* auto-fit, not auto-fill: empty tracks collapse so the cards reach the right edge. */
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: 0.75rem;
 }
 /* Six metrics: one row when it fits, otherwise two rows of three (never 4 + 2). */
 .g-metrics--six {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* Wide screens: every metric on one row, edge to edge. Five fit from 60rem, six from 72rem. */
+@media (min-width: 60rem) {
+  .g-metrics:not(.g-metrics--six) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
 @media (min-width: 72rem) {
   .g-metrics--six {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
   }
 }
 .g-metric {
@@ -385,7 +396,7 @@ a {
 
 .g-rules-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px 16px;
 }
 

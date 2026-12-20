@@ -11,7 +11,7 @@ const PROFILE_LABEL: Record<SimProfile, string> = {
   'high-roller': 'High roller: montos altos',
   burst: 'Ráfaga: muchas apuestas seguidas',
   'odds-hunter': 'Cazador de cuotas: combinadas a cuota alta',
-  live: 'En vivo: solo partidos en juego',
+  live: 'En vivo: solo partidos en juego (si hay)',
   'high-exposure': 'Alta exposición: todo al mismo resultado',
 };
 
@@ -20,7 +20,6 @@ interface StepResult {
   placed: number;
   accepted: number;
   rejected: number;
-  settled: number;
   reasons: Record<string, number>;
   available: string;
 }
@@ -38,7 +37,6 @@ const MAX_TICKS = 50;
 export function SimulatorPanel() {
   const [profile, setProfile] = useState<SimProfile>('casual');
   const [ticks, setTicks] = useState('5');
-  const [settle, setSettle] = useState(false);
   const [running, setRunning] = useState(false);
   const [totals, setTotals] = useState<Totals | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +69,6 @@ export function SimulatorPanel() {
           body: JSON.stringify({
             profile,
             seed: Math.floor(Math.random() * 1e9) + 1,
-            settle: settle && i === n - 1,
             ...(acc ? { playerId: acc.playerId } : {}),
           }),
         });
@@ -130,17 +127,10 @@ export function SimulatorPanel() {
             }}
             {...(validTicks ? {} : { error: `Entre 1 y ${String(MAX_TICKS)}.` })}
           />
-          <label>
-            <input
-              type="checkbox"
-              checked={settle}
-              disabled={running || !hydrated}
-              onChange={(e) => {
-                setSettle(e.target.checked);
-              }}
-            />{' '}
-            Liquidar apuestas abiertas al terminar
-          </label>
+          <p className="g-muted">
+            Apuesta sobre los partidos abiertos ahora; las apuestas se liquidan solas cuando termina
+            cada partido.
+          </p>
           <div>
             {running ? (
               <Button
@@ -170,7 +160,6 @@ export function SimulatorPanel() {
               <Metric label="Apuestas" testId="sim-placed" value={totals.placed} />
               <Metric label="Aceptadas" testId="sim-accepted" value={totals.accepted} />
               <Metric label="Rechazadas" testId="sim-rejected" value={totals.rejected} />
-              <Metric label="Liquidadas" testId="sim-settled" value={totals.settled} />
               <Metric label="Saldo disponible" testId="sim-available" value={totals.available} />
             </div>
             {reasons.length > 0 && (
@@ -215,7 +204,6 @@ function add(acc: Totals | null, step: StepResult): Totals {
     placed: (acc?.placed ?? 0) + step.placed,
     accepted: (acc?.accepted ?? 0) + step.accepted,
     rejected: (acc?.rejected ?? 0) + step.rejected,
-    settled: (acc?.settled ?? 0) + step.settled,
     reasons,
     available: step.available,
   };

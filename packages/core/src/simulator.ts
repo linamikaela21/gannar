@@ -1,4 +1,4 @@
-import { mulberry32, type Match, type MarketOdds } from './fixtures';
+import { mulberry32 } from './fixtures';
 import { formatMoney } from './money';
 import type { Selection } from './schemas';
 
@@ -23,6 +23,15 @@ export interface PlannedBet {
   stake: string;
   selections: Selection[];
 }
+
+/** What the planner needs from a match: its open markets and whether it is live. */
+export interface SimMatch {
+  eventId: string;
+  isLive: boolean;
+  markets: readonly { market: string; odds: string }[];
+}
+type Match = SimMatch;
+type MarketOdds = SimMatch['markets'][number];
 
 type Rand = () => number;
 

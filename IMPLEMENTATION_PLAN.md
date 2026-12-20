@@ -178,18 +178,20 @@ La auditoría de código ([docs/CODE_REVIEW_REPORT.md](docs/CODE_REVIEW_REPORT.m
 | 3   | Aislamiento de jugadores de la demo (sesión firmada) y rate limiting                                | H-2                   | Hecho                                                |
 | 4   | Diagrama de la arquitectura en AWS                                                                  | H-3                   | Hecho ([docs/diagrams/aws.md](docs/diagrams/aws.md)) |
 | 5   | Prueba de 20.000 resultados por minuto de punta a punta y p99 en todos los reportes                 | H-5                   | Hecho                                                |
-| 6   | **Partidos con horario simulado** (ver abajo)                                                       | Decisión de la autora | Pendiente, después de 3–5                            |
+| 6   | **Partidos con horario simulado** (ver abajo)                                                       | Decisión de la autora | Hecho                                                |
 
-### Corrección pendiente: partidos con horario simulado
+### Corrección: partidos con horario simulado
 
-Hoy un partido de la demo termina cuando un jugador toca "Finalizar partido", y ese clic lo cierra para todos; "en vivo" es solo una etiqueta (`isLive`) que suma puntos al score. No se parece a la realidad, donde el partido tiene horario y termina para todos cuando pasa el tiempo.
+Antes un partido de la demo terminaba cuando un jugador tocaba "Finalizar partido", y ese clic lo cerraba para todos; "en vivo" era solo una etiqueta (`isLive`) que sumaba puntos al score. No se parecía a la realidad, donde el partido tiene horario y termina para todos cuando pasa el tiempo.
 
-La IA recomendó dejarlo como estaba y documentarlo. La autora decidió hacer el cambio:
+La IA recomendó dejarlo como estaba y documentarlo. La autora decidió hacer el cambio, y también que "en vivo" tuviera límites más estrictos dentro del motor de riesgo (no solo en la demo). Quedó así:
 
-- Los partidos pasan a una tabla con hora de inicio y duración corta (por ejemplo, 3 minutos).
-- El estado sale de la hora del servidor: **por empezar** (mercados previos al partido abiertos), **en vivo** (solo mercados en vivo, con límites más estrictos) y **terminado** (sin apuestas).
-- Al terminar, el worker sortea el resultado y liquida todas las apuestas del partido. Se elimina el botón "Finalizar partido".
-- Ciclos TDD previstos: estado del partido según la hora (unit); rechazo de apuestas previas después del inicio y de cualquier apuesta después del final (int); liquidación automática al terminar, una sola vez (int); front y E2E sin el botón.
+- **Calendario:** tabla `demo_matches` (migración 004). Empieza un partido nuevo cada minuto, se ofrece 5 minutos antes y dura 3 minutos en vivo. Las filas se crean a pedido para los próximos inicios, con el mismo contenido desde cualquier instancia (equipos y cuotas salen del número de turno; `ON CONFLICT DO NOTHING`).
+- **Estado según la hora del servidor:** por empezar (solo mercados previos, `1X2:HOME`…), en vivo (solo mercados en vivo, `LIVE:1X2:HOME`…, con más margen) y terminado (ninguno). Un mercado previo después del inicio, uno en vivo antes del inicio o cualquiera después del final → `409`.
+- **Límites en vivo:** nuevo `liveFactorBps` en la configuración de riesgo (50 % por defecto, editable en el back office, versionado). Si la apuesta tiene alguna selección en vivo, los topes de monto, pago y liability del jugador se multiplican por ese factor, además del factor del nivel; con 0 se rechazan las apuestas en vivo (`LIVE_BLOCKED`). Las versiones guardadas antes toman el valor por defecto.
+- **Liquidación automática:** en cada tick del worker (proceso permanente o cron de producción), `settleDemoMatches` sortea una sola vez el resultado de cada partido terminado (`FOR UPDATE SKIP LOCKED`) y manda cada apuesta abierta de la demo por `settle`, que es idempotente; el pago lo hace el mismo worker. Una combinada espera a que terminen todos sus partidos. La consulta de partidos del front dispara el worker con `after()` apenas un partido termina. Las apuestas que quedaron abiertas sobre los partidos viejos (`ev-…`) se liquidan contra `demo_event_results`.
+- **Front:** cuenta regresiva por partido, solo los mercados abiertos, el cupón descarta lo que cerró y se refresca solo; sin botón "Finalizar partido". El simulador del back office apuesta sobre los partidos abiertos y ya no liquida a mano.
+- **TDD:** estado y ventanas de apuesta (unit, `demo-schedule.test.ts`); factor en vivo (unit, `engine.test.ts`); calendario, liquidación una sola vez, combinadas, partidos viejos y tick del worker (int, `demo-matches.int.test.ts`); rechazos por hora y listado (int, `player-bff.int.test.ts`, `player-handler.int.test.ts`); E2E con un calendario corto (`DEMO_SLOT_SEC`, `DEMO_LEAD_SEC`, `DEMO_LIVE_SEC`) donde la apuesta se liquida sola.
 
 ## Archivos críticos
 

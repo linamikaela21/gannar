@@ -26,7 +26,14 @@ export default defineConfig({
           timeout: 120_000,
           // Back office E2E log in through the role picker instead of Auth0.
           // Specs create a fresh player each: lift the per-IP limit for repeated local runs.
-          env: { AUTH_MODE: 'test', PLAYER_CREATE_LIMIT_PER_HOUR: '1000' },
+          // Short demo schedule: a match every 10 s, offered 40 s ahead, live for 10 s.
+          env: {
+            AUTH_MODE: 'test',
+            PLAYER_CREATE_LIMIT_PER_HOUR: '1000',
+            DEMO_SLOT_SEC: '10',
+            DEMO_LEAD_SEC: '40',
+            DEMO_LIVE_SEC: '10',
+          },
         },
       }),
 });

@@ -11,7 +11,6 @@ test('operator runs a scenario and its activity is visible in the back office', 
 
   await page.getByLabel('Perfil').selectOption('burst');
   await page.getByLabel('Ticks').fill('2');
-  await page.getByLabel('Liquidar apuestas abiertas al terminar').check();
   await page.getByRole('button', { name: 'Correr escenario' }).click();
 
   await expect(page.getByTestId('sim-status')).toHaveText('Terminado', { timeout: 30_000 });
@@ -20,7 +19,6 @@ test('operator runs a scenario and its activity is visible in the back office', 
   const rejected = await count(page.getByTestId('sim-rejected').textContent());
   expect(placed).toBeGreaterThanOrEqual(20);
   expect(accepted + rejected).toBe(placed);
-  await expect(page.getByTestId('sim-settled')).toHaveText(String(accepted));
 
   // The simulated player and its decisions show up in the back office.
   await page.getByRole('link', { name: 'Ver jugador' }).click();

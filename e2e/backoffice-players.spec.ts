@@ -6,10 +6,11 @@ async function playerWithActivity(request: APIRequestContext): Promise<string> {
     data: { displayName: 'E2E Riesgo' },
   });
   const { id } = (await created.json()) as { id: string };
-  const matches = (await (await request.get('/api/player/matches?seed=77')).json()) as {
+  const matches = (await (await request.get('/api/player/matches')).json()) as {
     matches: { eventId: string; isLive: boolean; markets: { market: string; odds: string }[] }[];
   };
-  const m = matches.matches[0];
+  // The open match that kicks off last (short E2E schedule: earlier ones may close meanwhile).
+  const m = matches.matches.filter((x) => x.markets.length > 0 && !x.isLive).at(-1);
   const k = m?.markets[0];
   if (!m || !k) throw new Error('no fixtures');
   const selections = [{ eventId: m.eventId, market: k.market, odds: k.odds, isLive: m.isLive }];

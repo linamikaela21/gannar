@@ -29,7 +29,7 @@ flowchart LR
   worker["apps/worker<br/>proceso en bucle<br/>(local / Docker / k6)"]
 
   subgraph neon["Neon Postgres — única fuente de verdad"]
-    tables[("players · bets · ledger_entries (append-only)<br/>idempotency_keys · exposure_shards<br/>risk_config_versions · risk_decisions<br/>settlement_inbox · cancel_tombstones<br/>demo_event_results · rate_limits")]
+    tables[("players · bets · ledger_entries (append-only)<br/>idempotency_keys · exposure_shards<br/>risk_config_versions · risk_decisions<br/>settlement_inbox · cancel_tombstones<br/>demo_matches · demo_event_results · rate_limits")]
   end
 
   provider -->|HTTPS| providerApi
