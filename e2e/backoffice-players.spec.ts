@@ -60,6 +60,15 @@ test('operator sees players with level, signals, analysed requests and decision 
   await expect(page.getByTestId('decision-reason')).toHaveText('Saldo insuficiente');
   await expect(page.getByText(/Versión de reglas/)).toBeVisible();
   await expect(page.getByText('Señales')).toBeVisible();
+  await expect(page.getByTestId('decision-player-level')).toHaveText(/LOW|MEDIUM|HIGH|CRITICAL/);
+
+  // Exposure and timings read as tables, not raw JSON.
+  await expect(page.getByTestId('exposure-row').first()).toBeVisible();
+  await expect(
+    page.getByTestId('timing-row').filter({ hasText: 'Espera del lock del jugador' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('timing-total')).toContainText('ms');
+  await expect(page.locator('main')).not.toContainText('timingsMs');
 });
 
 test('the players table refreshes by polling without reloading the page', async ({

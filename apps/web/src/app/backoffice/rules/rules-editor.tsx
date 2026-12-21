@@ -27,8 +27,11 @@ async function fetchRules(): Promise<Current> {
   return (await res.json()) as Current;
 }
 
-/** Form over every rule; publishing creates a new version (the old ones stay in the history). */
-export function RulesEditor() {
+/**
+ * Form over every rule; publishing creates a new version (the old ones stay in the history).
+ * Only an ADMIN publishes; an OPERATOR sees the same values read only (the API refuses too).
+ */
+export function RulesEditor({ canPublish }: Readonly<{ canPublish: boolean }>) {
   const [current, setCurrent] = useState<Current | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [reason, setReason] = useState('');
@@ -97,6 +100,14 @@ export function RulesEditor() {
       }
     >
       <form className="g-stack" onSubmit={(e) => void submit(e)}>
+        {!canPublish && (
+          <Alert tone="neutral">
+            <span data-testid="rules-readonly">
+              Solo un ADMIN puede publicar una nueva versión de las reglas. Acá ves las vigentes y
+              su historial.
+            </span>
+          </Alert>
+        )}
         {errors.length > 0 && (
           <Alert tone="danger">
             <span role="alert" data-testid="rules-errors">
@@ -114,6 +125,7 @@ export function RulesEditor() {
                 label={f.label}
                 value={values[f.path] ?? ''}
                 readOnly={f.readOnly}
+                disabled={!canPublish}
                 inputMode={f.kind === 'number' ? 'numeric' : 'decimal'}
                 onChange={(e) => {
                   setValues((v) => ({ ...v, [f.path]: e.target.value }));
@@ -121,20 +133,24 @@ export function RulesEditor() {
               />
             ))}
         </div>
-        <Field
-          id="rules-reason"
-          label="Motivo del cambio"
-          value={reason}
-          required
-          onChange={(e) => {
-            setReason(e.target.value);
-          }}
-        />
-        <div>
-          <Button type="submit" disabled={!current || busy || !reason.trim()}>
-            Publicar nueva versión
-          </Button>
-        </div>
+        {canPublish && (
+          <>
+            <Field
+              id="rules-reason"
+              label="Motivo del cambio"
+              value={reason}
+              required
+              onChange={(e) => {
+                setReason(e.target.value);
+              }}
+            />
+            <div>
+              <Button type="submit" disabled={!current || busy || !reason.trim()}>
+                Publicar nueva versión
+              </Button>
+            </div>
+          </>
+        )}
       </form>
     </Card>
   );

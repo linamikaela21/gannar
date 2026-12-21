@@ -7,9 +7,9 @@ export function GET(): Promise<Response> {
   return adminJson('OPERATOR', () => loadCurrentConfig(getPool()));
 }
 
-/** Publishes a new version: `{ config, reason }`; the author is the signed-in operator. */
+/** Publishes a new version (ADMIN only): `{ config, reason }`; the author is the signed-in user. */
 export function POST(request: Request): Promise<Response> {
-  return adminJson('OPERATOR', async (user) => {
+  return adminJson('ADMIN', async (user) => {
     const body = (await request.json().catch(() => null)) as {
       config?: unknown;
       reason?: unknown;
@@ -18,6 +18,7 @@ export function POST(request: Request): Promise<Response> {
       config: body?.config,
       reason: typeof body?.reason === 'string' ? body.reason : '',
       changedBy: user.name,
+      changedById: user.id,
     });
     return result.ok
       ? Response.json(result, { status: 201 })

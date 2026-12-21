@@ -528,6 +528,40 @@ const PATHS: OpenApiSpec['paths'] = {
       },
     },
   },
+  '/api/admin/players/{playerId}/level': {
+    get: {
+      tags: ['Back office'],
+      summary: 'Cambios manuales del nivel de un jugador (auditoría)',
+      security: ADMIN_SECURITY,
+      parameters: [pathParam('playerId', 'Id del jugador')],
+      responses: { '200': reply('Cambios, el más reciente primero', ANY_OBJECT), ...ADMIN_ERRORS },
+    },
+    post: {
+      tags: ['Back office'],
+      summary: 'Fija el nivel de un jugador o lo vuelve a automático (solo ADMIN)',
+      description:
+        '`level: null` vuelve al nivel automático. El motivo es obligatorio y el cambio queda auditado con su autor.',
+      security: ADMIN_SECURITY,
+      parameters: [pathParam('playerId', 'Id del jugador')],
+      requestBody: {
+        required: true,
+        ...json({
+          type: 'object',
+          required: ['level', 'reason'],
+          properties: {
+            level: { enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL', null] },
+            reason: { type: 'string' },
+          },
+        }),
+      },
+      responses: {
+        '201': reply('Guardado', { type: 'object', properties: { ok: { const: true } } }),
+        '400': reply('Nivel inválido o sin motivo (`INVALID_LEVEL`, `INVALID_LEVEL_CHANGE`)'),
+        '404': reply('Jugador inexistente'),
+        ...ADMIN_ERRORS,
+      },
+    },
+  },
   '/api/admin/decisions': {
     get: {
       tags: ['Back office'],
@@ -574,9 +608,9 @@ const PATHS: OpenApiSpec['paths'] = {
     },
     post: {
       tags: ['Back office'],
-      summary: 'Publica una nueva versión de reglas',
+      summary: 'Publica una nueva versión de reglas (solo ADMIN)',
       description:
-        'La siguiente apuesta ya usa la nueva versión. El autor es el operador de la sesión.',
+        'La siguiente apuesta ya usa la nueva versión. El autor es el usuario de la sesión (nombre y `sub` de Auth0). Un OPERATOR recibe `403`.',
       security: ADMIN_SECURITY,
       requestBody: {
         required: true,

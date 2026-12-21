@@ -15,6 +15,9 @@ import {
 export const TEST_ROLE_COOKIE = 'gannar_test_role';
 
 export interface BackofficeUser {
+  /** Stable identity (Auth0 subject): recorded with every audited change. */
+  id: string;
+  /** Display name; may change, so audits keep `id` next to it. */
   name: string;
   roles: Role[];
 }
@@ -39,12 +42,18 @@ export function getAuth0(): Auth0Client {
 export async function getBackofficeUser(): Promise<BackofficeUser | null> {
   if (authMode(process.env) === 'test') {
     const role = (await cookies()).get(TEST_ROLE_COOKIE)?.value;
-    return isRole(role) ? { name: `test-${role.toLowerCase()}`, roles: [role] } : null;
+    return isRole(role)
+      ? { id: `test|${role.toLowerCase()}`, name: `test-${role.toLowerCase()}`, roles: [role] }
+      : null;
   }
   const session = await getAuth0().getSession();
   if (!session) return null;
   const { user } = session;
-  return { name: user.name ?? user.email ?? user.sub, roles: rolesFromClaims(user) };
+  return {
+    id: user.sub,
+    name: user.email ?? user.name ?? user.sub,
+    roles: rolesFromClaims(user),
+  };
 }
 
 /** Page guard: no session → login (coming back to `path`); returns whether the role is granted. */

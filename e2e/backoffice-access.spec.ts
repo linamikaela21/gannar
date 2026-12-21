@@ -39,6 +39,9 @@ test('ADMIN reaches the admin area and can log out', async ({ page }) => {
   await expect(page.getByTestId('backoffice-role')).toHaveText('ADMIN');
   await page.getByRole('link', { name: 'Administración' }).click();
   await expect(page.getByRole('heading', { name: 'Administración' })).toBeVisible();
+  // The admin area lists what only an ADMIN can do, not an empty page.
+  await expect(page.getByRole('heading', { name: 'Niveles fijados a mano' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Editar reglas de riesgo' })).toBeVisible();
 
   const adminOnly = await page.request.get('/api/admin/me?require=ADMIN');
   expect(adminOnly.status()).toBe(200);

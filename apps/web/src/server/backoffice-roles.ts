@@ -6,8 +6,9 @@ export const ROLES_CLAIM = 'https://gannar.app/roles';
 export const ROLES = ['OPERATOR', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
 
-// ADMIN can do everything OPERATOR can, plus rotate the provider key. There is no demo
-// reset: the ledger is append-only and is never rewritten.
+// OPERATOR: sees players, decisions, metrics and the rules (read only), and runs the simulator.
+// ADMIN: everything OPERATOR can, plus publishing rule versions and fixing a player's risk
+// level. There is no demo reset: the ledger is append-only and is never rewritten.
 const GRANTS: Record<Role, readonly Role[]> = {
   OPERATOR: ['OPERATOR'],
   ADMIN: ['OPERATOR', 'ADMIN'],

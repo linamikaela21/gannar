@@ -11,10 +11,11 @@ async function placeBet(request: APIRequestContext, stake: string) {
     data: { displayName: 'E2E Reglas' },
   });
   const { id } = (await created.json()) as { id: string };
-  const { matches } = (await (await request.get('/api/player/matches?seed=91')).json()) as {
+  const { matches } = (await (await request.get('/api/player/matches')).json()) as {
     matches: { eventId: string; isLive: boolean; markets: { market: string; odds: string }[] }[];
   };
-  const m = matches[0];
+  // The open pre-match market that kicks off last (the first rows may have finished already).
+  const m = matches.filter((x) => x.markets.length > 0 && !x.isLive).at(-1);
   const k = m?.markets[0];
   if (!m || !k) throw new Error('no fixtures');
   const res = await request.post('/api/player/bets', {
@@ -27,11 +28,11 @@ async function placeBet(request: APIRequestContext, stake: string) {
   return (await res.json()) as { status?: string; reasonCode?: string };
 }
 
-test('operator lowers a limit: new version in the history and the next bet respects it', async ({
+test('admin lowers a limit: new version in the history and the next bet respects it', async ({
   page,
 }) => {
   await page.goto('/backoffice/rules');
-  await page.getByRole('button', { name: 'OPERATOR' }).click();
+  await page.getByRole('button', { name: 'ADMIN' }).click();
   await expect(page.getByRole('heading', { name: 'Reglas de riesgo' })).toBeVisible();
 
   // Other specs run in parallel against the same rules: keep the change small and restore it.
@@ -46,7 +47,7 @@ test('operator lowers a limit: new version in the history and the next bet respe
     await expect(page.getByTestId('rules-version')).toHaveText(next);
     const entry = page.getByTestId('history-row').filter({ hasText: `v${next}` });
     await expect(entry).toContainText('E2E: bajar monto máximo');
-    await expect(entry).toContainText('test-operator');
+    await expect(entry).toContainText('test-admin');
     await expect(entry).toContainText(`Monto máximo: ${before.config.limits.maxStake} → 150.00`);
 
     // The very next bet is evaluated with the new version.
@@ -61,7 +62,7 @@ test('operator lowers a limit: new version in the history and the next bet respe
 
 test('an invalid value is refused with a message and publishes nothing', async ({ page }) => {
   await page.goto('/backoffice/rules');
-  await page.getByRole('button', { name: 'OPERATOR' }).click();
+  await page.getByRole('button', { name: 'ADMIN' }).click();
   await expect(page.getByTestId('rules-version')).toHaveText(/^\d+$/);
   const version = await page.getByTestId('rules-version').textContent();
   await page.getByLabel('Peso: frecuencia de apuestas').fill('90');
@@ -69,4 +70,21 @@ test('an invalid value is refused with a message and publishes nothing', async (
   await page.getByRole('button', { name: 'Publicar nueva versión' }).click();
   await expect(page.getByTestId('rules-errors')).toHaveText('Los pesos deben sumar 100.');
   await expect(page.getByTestId('rules-version')).toHaveText(version ?? '');
+});
+
+test('OPERATOR sees the rules read only and cannot publish', async ({ page }) => {
+  await page.goto('/backoffice/rules');
+  await page.getByRole('button', { name: 'OPERATOR' }).click();
+  await expect(page.getByTestId('rules-version')).toHaveText(/^\d+$/);
+  await expect(page.getByLabel('Monto máximo')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Publicar nueva versión' })).toHaveCount(0);
+  await expect(page.getByTestId('rules-readonly')).toContainText('Solo un ADMIN');
+  // The history stays visible to the operator.
+  await expect(page.getByTestId('history-row').first()).toBeVisible();
+
+  const current = (await (await page.request.get('/api/admin/rules')).json()) as Rules;
+  const res = await page.request.post('/api/admin/rules', {
+    data: { config: current.config, reason: 'E2E: operator tries to publish' },
+  });
+  expect(res.status()).toBe(403);
 });
