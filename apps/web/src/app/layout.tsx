@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Montserrat } from 'next/font/google';
 import type { ReactNode } from 'react';
 import './globals.css';
@@ -9,6 +9,13 @@ const montserrat = Montserrat({ subsets: ['latin'], variable: '--font-montserrat
 export const metadata: Metadata = {
   title: 'GANNAR — Apuestas deportivas',
   description: 'Billetera con gestión de riesgo para apuestas deportivas',
+};
+
+// Mobile first: device width, and the browser chrome takes the page background.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#0f1328',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

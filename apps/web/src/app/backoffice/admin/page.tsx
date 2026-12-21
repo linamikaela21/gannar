@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { listLevelOverrides } from '@gannar/db';
-import { Badge, Card } from '@/components/ui';
+import { Badge, Card, TableScroll } from '@/components/ui';
 import { requireBackofficePage } from '@/server/backoffice-session';
 import { getPool } from '@/server/runtime';
 import { BackofficeNav, Forbidden } from '../backoffice-nav';
@@ -31,36 +31,38 @@ export default async function AdminPage() {
           {overrides.length === 0 ? (
             <p className="g-muted">Ningún jugador tiene el nivel fijado a mano.</p>
           ) : (
-            <table className="g-table">
-              <thead>
-                <tr>
-                  <th scope="col">Jugador</th>
-                  <th scope="col">Nivel fijo</th>
-                  <th scope="col">Automático</th>
-                  <th scope="col">Motivo</th>
-                  <th scope="col">Autor</th>
-                  <th scope="col">Fecha</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overrides.map((o) => (
-                  <tr key={o.playerId} data-testid="override-row">
-                    <td>
-                      <Link href={`/backoffice/players/${encodeURIComponent(o.playerId)}`}>
-                        {o.displayName}
-                      </Link>
-                    </td>
-                    <td>
-                      <Badge tone={levelTone(o.level)}>{o.level}</Badge>
-                    </td>
-                    <td>{o.autoLevel ?? 'Sin datos'}</td>
-                    <td>{o.reason}</td>
-                    <td className="g-small">{o.changedBy}</td>
-                    <td className="g-small">{o.createdAt.toLocaleString('es')}</td>
+            <TableScroll label="Niveles fijados a mano">
+              <table className="g-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Jugador</th>
+                    <th scope="col">Nivel fijo</th>
+                    <th scope="col">Automático</th>
+                    <th scope="col">Motivo</th>
+                    <th scope="col">Autor</th>
+                    <th scope="col">Fecha</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {overrides.map((o) => (
+                    <tr key={o.playerId} data-testid="override-row">
+                      <td>
+                        <Link href={`/backoffice/players/${encodeURIComponent(o.playerId)}`}>
+                          {o.displayName}
+                        </Link>
+                      </td>
+                      <td>
+                        <Badge tone={levelTone(o.level)}>{o.level}</Badge>
+                      </td>
+                      <td>{o.autoLevel ?? 'Sin datos'}</td>
+                      <td>{o.reason}</td>
+                      <td className="g-small">{o.changedBy}</td>
+                      <td className="g-small">{o.createdAt.toLocaleString('es')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           )}
         </Card>
       </main>

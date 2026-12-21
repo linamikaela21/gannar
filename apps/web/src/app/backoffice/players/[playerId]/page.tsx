@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { getBackofficePlayer, listPlayerLevelChanges, loadCurrentConfig } from '@gannar/db';
-import { Badge, Card } from '@/components/ui';
+import { Badge, Card, TableScroll } from '@/components/ui';
 import { hasRole } from '@/server/backoffice-roles';
 import { requireBackofficePage } from '@/server/backoffice-session';
 import { getPool } from '@/server/runtime';
@@ -103,26 +103,28 @@ export default async function PlayerPage({
               {changes.length === 0 ? (
                 <p className="g-muted">Nunca se fijó a mano.</p>
               ) : (
-                <table className="g-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Fecha</th>
-                      <th scope="col">Nivel</th>
-                      <th scope="col">Motivo</th>
-                      <th scope="col">Autor</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {changes.map((c) => (
-                      <tr key={c.createdAt.toISOString()} data-testid="level-change-row">
-                        <td className="g-small">{c.createdAt.toLocaleString('es')}</td>
-                        <td>{c.level ?? 'Automático'}</td>
-                        <td>{c.reason}</td>
-                        <td className="g-small">{c.changedBy}</td>
+                <TableScroll label="Cambios manuales de nivel">
+                  <table className="g-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Fecha</th>
+                        <th scope="col">Nivel</th>
+                        <th scope="col">Motivo</th>
+                        <th scope="col">Autor</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {changes.map((c) => (
+                        <tr key={c.createdAt.toISOString()} data-testid="level-change-row">
+                          <td className="g-small">{c.createdAt.toLocaleString('es')}</td>
+                          <td>{c.level ?? 'Automático'}</td>
+                          <td>{c.reason}</td>
+                          <td className="g-small">{c.changedBy}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableScroll>
               )}
             </Card>
             <SignalsCard signals={signalRows(player.signals)} title="Señales (última solicitud)" />

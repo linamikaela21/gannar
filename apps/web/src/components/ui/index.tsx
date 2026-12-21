@@ -44,12 +44,21 @@ export function Badge({
   return <span className={`g-badge g-badge--${tone}`}>{children}</span>;
 }
 
-/** Message block (rounded rectangle, centered, wraps long text). */
+/** Message block (rounded rectangle, centered, wraps long text); `onClose` adds a ✕ button. */
 export function Alert({
   tone = 'neutral',
+  onClose,
   children,
-}: Readonly<{ tone?: Tone; children?: ReactNode }>) {
-  return <p className={`g-alert g-alert--${tone}`}>{children}</p>;
+}: Readonly<{ tone?: Tone; onClose?: () => void; children?: ReactNode }>) {
+  if (!onClose) return <p className={`g-alert g-alert--${tone}`}>{children}</p>;
+  return (
+    <p className={`g-alert g-alert--${tone} g-alert--closable`}>
+      <span>{children}</span>
+      <button type="button" className="g-alert__close" aria-label="Cerrar aviso" onClick={onClose}>
+        ✕
+      </button>
+    </p>
+  );
 }
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
@@ -78,6 +87,21 @@ export function Field({ id, label, error, className, ...input }: FieldProps) {
           {error}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Wraps a wide table: on a phone it scrolls sideways inside the card instead of pushing the page.
+ * Focusable and labelled, so keyboard users can scroll it too (WCAG 2.1.1).
+ */
+export function TableScroll({
+  label,
+  children,
+}: Readonly<{ label: string; children?: ReactNode }>) {
+  return (
+    <div className="g-table-wrap" role="region" aria-label={label} tabIndex={0}>
+      {children}
     </div>
   );
 }

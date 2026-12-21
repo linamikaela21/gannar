@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { ConfigChange, RiskConfig } from '@gannar/core';
-import { Alert, Button, Card, Field } from '@/components/ui';
+import { Alert, Button, Card, Field, TableScroll } from '@/components/ui';
 import { Pager, useCursorPages, usePolling } from '../dashboard';
 import { changeText, fieldsToConfig, ruleErrorText, ruleFields } from './rules-form';
 
@@ -163,38 +163,40 @@ export function RulesHistory() {
   return (
     <Card title="Historial">
       {error && <Alert tone="warning">No se pudo actualizar. {error}</Alert>}
-      <table className="g-table">
-        <thead>
-          <tr>
-            <th scope="col">Versión</th>
-            <th scope="col">Fecha</th>
-            <th scope="col">Autor</th>
-            <th scope="col">Motivo</th>
-            <th scope="col">Cambios</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data?.items.map((h) => (
-            <tr key={h.version} data-testid="history-row">
-              <td>v{h.version}</td>
-              <td className="g-small">{new Date(h.createdAt).toLocaleString('es')}</td>
-              <td>{h.changedBy}</td>
-              <td>{h.reason}</td>
-              <td className="g-small">
-                {h.changes.length === 0 ? (
-                  <span className="g-muted">Versión inicial</span>
-                ) : (
-                  <ul className="g-diff">
-                    {h.changes.map((c) => (
-                      <li key={c.path}>{changeText(c)}</li>
-                    ))}
-                  </ul>
-                )}
-              </td>
+      <TableScroll label="Historial de versiones">
+        <table className="g-table">
+          <thead>
+            <tr>
+              <th scope="col">Versión</th>
+              <th scope="col">Fecha</th>
+              <th scope="col">Autor</th>
+              <th scope="col">Motivo</th>
+              <th scope="col">Cambios</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data?.items.map((h) => (
+              <tr key={h.version} data-testid="history-row">
+                <td>v{h.version}</td>
+                <td className="g-small">{new Date(h.createdAt).toLocaleString('es')}</td>
+                <td>{h.changedBy}</td>
+                <td>{h.reason}</td>
+                <td className="g-small">
+                  {h.changes.length === 0 ? (
+                    <span className="g-muted">Versión inicial</span>
+                  ) : (
+                    <ul className="g-diff">
+                      {h.changes.map((c) => (
+                        <li key={c.path}>{changeText(c)}</li>
+                      ))}
+                    </ul>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
       <Pager
         page={pages.page}
         nextCursor={data?.nextCursor}

@@ -25,6 +25,10 @@ Estado actual: directorio `c:\Users\mikae\Desktop\Lali_Code\gannar` vacío, sin 
 | Despliegue            | **Vercel Hobby + Neon Free** (sin tarjeta). Carga sostenida 1.000 RPS medida **en local** con Docker; corrida corta y controlada (~60 s) contra producción. Resultados separados.                                                                                                                                                                                                                      |
 | Cuentas               | GitHub y Auth0 disponibles (la autora crea el repo / tenant; credenciales solo en env vars).                                                                                                                                                                                                                                                                                                           |
 | Reset demo            | **Decidido (C21): no hay reset.** El ledger es append-only y es la prueba de consistencia; para una demo limpia se crean jugadores nuevos desde el front. Se documenta en un ADR (C23).                                                                                                                                                                                                                |
+| UI mobile first       | **Decidido (corrección 7):** la base del CSS es un teléfono de 360 px y `@media (min-width: 52rem)` agrega el escritorio. Áreas táctiles ≥ 44 px, inputs ≥ 16 px. Front del jugador y back office.                                                                                                                                                                                                     |
+| Accesibilidad         | WCAG 2.1 AA verificado con axe (`@axe-core/playwright`) en las specs mobile. El gris de marca `#7d7e97` no llega a 4,5:1 sobre las superficies: el texto secundario usa `--g-text-soft` `#a3a5bd`.                                                                                                                                                                                                     |
+| Lighthouse            | Modo móvil: Performance ≥ 90, Accessibility ≥ 95, Best Practices ≥ 95, SEO ≥ 95 en `/`. Se mide en local y en producción; los reportes quedan en `docs/lighthouse/`.                                                                                                                                                                                                                                   |
+| Front sin login       | El front del jugador es **anónimo a propósito**: cada navegador crea sus jugadores de demo y los guarda en una cookie HMAC httpOnly; la API solo actúa sobre esos jugadores y hay rate limit por IP. El login (Auth0) es solo para el back office.                                                                                                                                                     |
 | Commits               | **~25 (24–27)**. Formato `tipo: short description in english` (p. ej. `feat: add sharded exposure limits`), minúsculas, sin punto final, ≤ 72 caracteres. **Máximo 20 archivos por commit** (se verifica con `git diff --cached --name-only \| wc -l` antes de commitear; si excede, se divide).                                                                                                       |
 
 ## Arquitectura
@@ -106,6 +110,7 @@ Back office: `@auth0/nextjs-auth0` v4; roles por custom claim (Auth0 Action). OP
   - `backoffice-players.spec.ts` nivel, señales, solicitudes analizadas, explicación de una decisión.
   - `backoffice-rules.spec.ts` editar límite → nueva versión en historial → siguiente apuesta lo respeta.
   - `simulator.spec.ts` correr escenario → actividad visible en back office.
+  - Proyecto `mobile` (Pixel 7) para `*-mobile.spec.ts`: `player-mobile.spec.ts` (sin scroll lateral a 360 px, barra superior, barra de cupón, toast, rechazo que se cierra, axe sin violaciones, `/` sin login y `/backoffice` con login) y `backoffice-mobile.spec.ts`.
 - **Carga (k6)** — separada, manual/workflow aparte.
 
 **TDD aplicado a cada tarea:** 1) escribir test (unit / integración / **spec Playwright para tareas de UI**) 2) ejecutarlo y ver que falla por la razón esperada 3) implementación mínima 4) verde 5) refactor 6) `npm run check` (+ `test:e2e` si toca UI) 7) verificar ≤ 20 archivos staged 8) commit `tipo: short english description`. Los commits nunca contienen tests rojos ni código que no compila (por eso test e implementación van en el mismo commit; el rojo se registra en la descripción del commit/PR plan).
@@ -179,6 +184,7 @@ La auditoría de código ([docs/CODE_REVIEW_REPORT.md](docs/CODE_REVIEW_REPORT.m
 | 4   | Diagrama de la arquitectura en AWS                                                                  | H-3                   | Hecho ([docs/diagrams/aws.md](docs/diagrams/aws.md)) |
 | 5   | Prueba de 20.000 resultados por minuto de punta a punta y p99 en todos los reportes                 | H-5                   | Hecho                                                |
 | 6   | **Partidos con horario simulado** (ver abajo)                                                       | Decisión de la autora | Hecho                                                |
+| 7   | **Mobile first, accesibilidad, SEO y Lighthouse** (ver abajo)                                       | Decisión de la autora | En curso                                             |
 
 ### Corrección: partidos con horario simulado
 
@@ -193,6 +199,17 @@ La IA recomendó dejarlo como estaba y documentarlo. La autora decidió hacer el
 - **Front:** cuenta regresiva por partido, solo los mercados abiertos, el cupón descarta lo que cerró y se refresca solo; sin botón "Finalizar partido". El simulador del back office apuesta sobre los partidos abiertos y ya no liquida a mano.
 - **TDD:** estado y ventanas de apuesta (unit, `demo-schedule.test.ts`); factor en vivo (unit, `engine.test.ts`); calendario, liquidación una sola vez, combinadas, partidos viejos y tick del worker (int, `demo-matches.int.test.ts`); rechazos por hora y listado (int, `player-bff.int.test.ts`, `player-handler.int.test.ts`); E2E con un calendario corto (`DEMO_SLOT_SEC`, `DEMO_LEAD_SEC`, `DEMO_LIVE_SEC`) donde la apuesta se liquida sola.
 
+### Corrección: mobile first, accesibilidad, SEO y Lighthouse
+
+El plan nunca pidió que la app fuera mobile first y en el teléfono se notaba: la barra superior se rompía, la tabla de actividad desbordaba hacia los costados y "Apuesta aceptada" aparecía debajo del botón Apostar, que en el celular queda después de toda la lista de partidos. Además ese mensaje no se iba nunca.
+
+- **Front del jugador (hecho):** CSS mobile first; barra superior en dos renglones; cuotas en una grilla de 3 de 44 px; **barra de cupón fija** abajo ("Cupón (n) · Gana USD x · Ver cupón"); el resultado es un **toast fijo** sobre esa barra: una apuesta aceptada se cierra sola a los 4 s, un rechazo queda hasta cerrarlo con ✕ porque explica el motivo, y una cuota nueva limpia el aviso; la actividad se ve como tarjetas en el teléfono; los partidos reservan alto mientras cargan (CLS).
+- **Accesibilidad (hecho):** axe encontró contraste insuficiente en todo el texto secundario; se agregó `--g-text-soft`.
+- **Back office (hecho):** botón "Menú" en el teléfono (`aria-expanded`; desde 52rem los links van en la barra), métricas en 2 columnas, detalles con la etiqueta sobre el valor y cada tabla dentro de `TableScroll` (región enfocable con nombre, se desplaza dentro de la tarjeta). La causa de fondo del desborde era la grilla `.g-stack`: un ítem de grid no se achica por debajo de su contenido, así que una tabla ancha agrandaba toda la página; se fijó `minmax(0, 1fr)`. `backoffice-mobile.spec.ts` recorre las 6 pantallas a 360 px con axe.
+- **SEO:** `robots.txt`, `sitemap.xml`, íconos, Open Graph, canónica y `noindex` en back office y login.
+- **Lighthouse:** `@lhci/cli` con umbrales; resultados reales en `docs/lighthouse/`.
+- **TDD:** las specs mobile y el test del `Alert` con ✕ se vieron fallar antes de implementar (5 de 7 rojas por la barra de cupón; axe rojo por contraste).
+
 ## Archivos críticos
 
 `packages/core/src/{money,bet-state,risk/engine,schemas}.ts` · `packages/db/migrations/*.sql` · `packages/db/src/usecases/{reserve,debit,settle,cancel}.ts` · `packages/db/src/exposure.ts` · `packages/db/src/jobs/{settlements,expirations}.ts` · `apps/web/app/api/provider/*/route.ts` · `apps/worker/src/main.ts` · `load/k6/*.js`
@@ -200,7 +217,8 @@ La IA recomendó dejarlo como estaba y documentarlo. La autora decidió hacer el
 ## Verificación
 
 - `npm run check` (prettier --check, eslint, tsc, unit, integración contra Postgres real en Docker) antes de cada commit; CI lo repite en cada push.
-- `npm run test:e2e` (las 7 specs Playwright listadas en "Calidad").
+- `npm run test:e2e` (proyectos `chromium` y `mobile`, specs listadas en "Calidad").
+- `npm run lighthouse` (modo móvil, con umbrales) y la URL de producción.
 - `docker compose up` + `k6` (imagen `grafana/k6`): p50/p95/p99, RPS, errores; al final `npm run verify:ledger` (saldos ≥ 0, sin movimientos duplicados, límites de exposición respetados, ledger cuadra).
 - En producción: smoke test, flujo manual en front/back office, k6 corto y `verify:ledger` contra Neon.
 

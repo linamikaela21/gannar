@@ -11,6 +11,8 @@ type Match = DemoMatchView;
 type MatchesResponse = { now: string; matches: Match[] };
 /** Matches and the open bets refresh this often; a kick-off or an end refreshes at once. */
 const POLL_MS = 10_000;
+/** An accepted bet's toast closes by itself after this long; a rejection waits to be closed. */
+const TOAST_MS = 4_000;
 
 const OUTCOME_LABEL = { HOME: 'Local', DRAW: 'Empate', AWAY: 'Visitante' } as const;
 
@@ -103,6 +105,19 @@ export function PlayerFront() {
   const [offset, setOffset] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const fetchedAt = useRef(0);
+  /** False until the first matches arrive: the list keeps its height so nothing jumps (CLS). */
+  const [loaded, setLoaded] = useState(false);
+
+  // Success is a confirmation: it goes away by itself. A rejection explains why, so it stays.
+  useEffect(() => {
+    if (message?.tone !== 'success') return;
+    const timer = setTimeout(() => {
+      setMessage(null);
+    }, TOAST_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [message]);
 
   const refresh = useCallback(async (id: string) => {
     setView(id ? await api<PlayerView>(playerUrl(id)) : null);
@@ -124,6 +139,7 @@ export function PlayerFront() {
     fetchedAt.current = Date.parse(res.now);
     setOffset(Date.parse(res.now) - Date.now());
     setMatches(res.matches);
+    setLoaded(true);
     // A pick whose market closed (kick-off, end) leaves the coupon.
     const open = new Set(
       res.matches.flatMap((m) => m.markets.map((k) => `${m.eventId}|${k.market}`)),
@@ -212,6 +228,7 @@ export function PlayerFront() {
     });
 
   const toggle = (m: Match, k: Match['markets'][number]) => {
+    setMessage(null); // a new pick starts a new coupon: the last result no longer applies
     setCoupon((items) => {
       const same = items.find((i) => i.eventId === m.eventId);
       const rest = items.filter((i) => i.eventId !== m.eventId);
@@ -254,6 +271,12 @@ export function PlayerFront() {
       await refresh(playerId);
     });
 
+  const showCoupon = () => {
+    const input = document.getElementById('stake');
+    input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    input?.focus({ preventScroll: true });
+  };
+
   const picked = new Set(coupon.map((i) => `${i.eventId}|${i.market}`));
 
   return (
@@ -263,7 +286,7 @@ export function PlayerFront() {
           <Logo height={28} />
         </Link>
         <span className="g-topbar__user g-row g-row--center">
-          <label htmlFor="player" className="g-muted">
+          <label htmlFor="player" className="g-muted g-topbar__label">
             Jugador
           </label>
           <select
@@ -287,7 +310,7 @@ export function PlayerFront() {
       </header>
 
       <main className="g-page g-player">
-        <section className="g-stack">
+        <section className={`g-stack${loaded ? '' : ' g-matches--loading'}`}>
           <h1 className="g-h1">Partidos</h1>
           {matches.map((m) => (
             <article key={m.eventId} className="g-card g-match" data-testid="match">
@@ -322,7 +345,7 @@ export function PlayerFront() {
           ))}
         </section>
 
-        <aside className="g-stack">
+        <aside className="g-stack" id="cupon">
           <Card title="Saldo">
             <p className="g-balance" data-testid="balance-available">
               {view ? `USD ${view.available}` : '—'}
@@ -366,10 +389,6 @@ export function PlayerFront() {
               </Button>
             </div>
           </Card>
-
-          <div role="status" aria-live="polite">
-            {message && <Alert tone={message.tone}>{message.text}</Alert>}
-          </div>
         </aside>
 
         <section className="g-player__activity">
@@ -377,7 +396,7 @@ export function PlayerFront() {
             {!view || view.activity.length === 0 ? (
               <p className="g-muted">Todavía no hay apuestas.</p>
             ) : (
-              <table className="g-table">
+              <table className="g-table g-table--stack">
                 <thead>
                   <tr>
                     <th scope="col">Estado</th>
@@ -392,21 +411,21 @@ export function PlayerFront() {
                     const s = STATUS[a.status] ?? { label: a.status, tone: 'neutral' as const };
                     return (
                       <tr key={a.reserveId} data-testid="activity-row">
-                        <td>
+                        <td data-label="Estado">
                           <Badge tone={s.tone}>{s.label}</Badge>
                         </td>
-                        <td>
+                        <td data-label="Selecciones">
                           {a.selections.length === 1
                             ? 'Simple'
                             : `Combinada ×${String(a.selections.length)}`}
                         </td>
-                        <td>USD {a.stake}</td>
-                        <td data-testid="activity-payout">
+                        <td data-label="Monto">USD {a.stake}</td>
+                        <td data-label="Pago" data-testid="activity-payout">
                           {a.status === 'SETTLED_WON'
                             ? `USD ${a.payout ?? ''}`
                             : `máx. USD ${a.potentialPayout}`}
                         </td>
-                        <td>
+                        <td data-label="Detalle">
                           <span className="g-muted">
                             {a.status === 'REJECTED'
                               ? rejectionMessage(a.reasonCode)
@@ -424,6 +443,35 @@ export function PlayerFront() {
           </Card>
         </section>
       </main>
+
+      {/* Phones: the coupon sits below the matches, so this bar keeps it one tap away. */}
+      <div className="g-couponbar" data-testid="coupon-bar">
+        <span>
+          <strong>Cupón ({coupon.length})</strong>
+          <span className="g-muted g-small"> · Gana USD {payoutPreview(stake, coupon)}</span>
+        </span>
+        <Button onClick={showCoupon} disabled={coupon.length === 0}>
+          Ver cupón
+        </Button>
+      </div>
+
+      {/* Fixed above the coupon bar, so the result is seen wherever the page is scrolled. */}
+      <div className="g-toast" role="status" aria-live="polite">
+        {message && (
+          <Alert
+            tone={message.tone}
+            {...(message.tone === 'success'
+              ? {}
+              : {
+                  onClose: () => {
+                    setMessage(null);
+                  },
+                })}
+          >
+            {message.text}
+          </Alert>
+        )}
+      </div>
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Alert, Badge, Button, Card, DataTable, Field, Logo } from './index';
+import { Alert, Badge, Button, Card, DataTable, Field, Logo, TableScroll } from './index';
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 
@@ -15,6 +15,7 @@ describe('design tokens', () => {
     ['--g-primary', '#0b78d0'],
     ['--g-text', '#e8e5ff'],
     ['--g-text-muted', '#7d7e97'],
+    ['--g-text-soft', '#a3a5bd'],
     ['--g-success', '#3bbf57'],
     ['--g-warning', '#ffb300'],
     ['--g-danger', '#e51a2a'],
@@ -137,4 +138,24 @@ describe('Alert', () => {
       );
     },
   );
+
+  it('adds an accessible close button when it can be dismissed', () => {
+    const out = html(
+      <Alert tone="danger" onClose={() => undefined}>
+        Rechazada
+      </Alert>,
+    );
+    expect(out).toContain('class="g-alert g-alert--danger g-alert--closable"');
+    expect(out).toContain('<span>Rechazada</span>');
+    expect(out).toContain('type="button"');
+    expect(out).toContain('aria-label="Cerrar aviso"');
+  });
+});
+
+describe('TableScroll', () => {
+  it('is a labelled, keyboard-focusable region so a wide table scrolls inside it', () => {
+    expect(html(<TableScroll label="Jugadores">x</TableScroll>)).toBe(
+      '<div class="g-table-wrap" role="region" aria-label="Jugadores" tabindex="0">x</div>',
+    );
+  });
 });

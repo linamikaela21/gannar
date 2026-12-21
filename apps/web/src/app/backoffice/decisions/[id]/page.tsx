@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { getDecision } from '@gannar/db';
-import { Badge, Card } from '@/components/ui';
+import { Badge, Card, TableScroll } from '@/components/ui';
 import { requireBackofficePage } from '@/server/backoffice-session';
 import { getPool } from '@/server/runtime';
 import { BackofficeNav, Forbidden } from '../../backoffice-nav';
@@ -102,30 +102,32 @@ export default async function DecisionPage({
                   No se evaluaron límites (rechazo previo, por ejemplo por saldo).
                 </p>
               ) : (
-                <table className="g-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Control</th>
-                      <th scope="col">Resultado</th>
-                      <th scope="col">Límite</th>
-                      <th scope="col">Observado</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.limits.map((l) => (
-                      <tr key={l.code}>
-                        <td>{limitLabel(l.code)}</td>
-                        <td>
-                          <Badge tone={l.passed ? 'success' : 'danger'}>
-                            {l.passed ? 'OK' : 'Excedido'}
-                          </Badge>
-                        </td>
-                        <td>{l.limit}</td>
-                        <td>{l.observed}</td>
+                <TableScroll label="Límites evaluados">
+                  <table className="g-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Control</th>
+                        <th scope="col">Resultado</th>
+                        <th scope="col">Límite</th>
+                        <th scope="col">Observado</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {d.limits.map((l) => (
+                        <tr key={l.code}>
+                          <td>{limitLabel(l.code)}</td>
+                          <td>
+                            <Badge tone={l.passed ? 'success' : 'danger'}>
+                              {l.passed ? 'OK' : 'Excedido'}
+                            </Badge>
+                          </td>
+                          <td>{l.limit}</td>
+                          <td>{l.observed}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableScroll>
               )}
             </Card>
 
@@ -133,35 +135,37 @@ export default async function DecisionPage({
               {exposure.length === 0 ? (
                 <p className="g-muted">Sin datos de exposición (rechazo antes de calcularla).</p>
               ) : (
-                <table className="g-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Alcance</th>
-                      <th scope="col">Clave</th>
-                      <th scope="col">Antes</th>
-                      <th scope="col">Con esta apuesta</th>
-                      <th scope="col">Tope</th>
-                      <th scope="col">Uso</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {exposure.map((r) => (
-                      <tr key={`${r.scope}-${r.key}`} data-testid="exposure-row">
-                        <td>{r.scope}</td>
-                        <td className="g-small">{r.key || '—'}</td>
-                        <td>USD {r.before}</td>
-                        <td>USD {r.after}</td>
-                        <td>USD {r.limit}</td>
-                        <td>
-                          <span className="g-bar" aria-hidden="true">
-                            <span style={{ width: `${String(Math.min(r.pct, 100))}%` }} />
-                          </span>{' '}
-                          {r.pct.toFixed(2)} %
-                        </td>
+                <TableScroll label="Exposición">
+                  <table className="g-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Alcance</th>
+                        <th scope="col">Clave</th>
+                        <th scope="col">Antes</th>
+                        <th scope="col">Con esta apuesta</th>
+                        <th scope="col">Tope</th>
+                        <th scope="col">Uso</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {exposure.map((r) => (
+                        <tr key={`${r.scope}-${r.key}`} data-testid="exposure-row">
+                          <td>{r.scope}</td>
+                          <td className="g-small">{r.key || '—'}</td>
+                          <td>USD {r.before}</td>
+                          <td>USD {r.after}</td>
+                          <td>USD {r.limit}</td>
+                          <td>
+                            <span className="g-bar" aria-hidden="true">
+                              <span style={{ width: `${String(Math.min(r.pct, 100))}%` }} />
+                            </span>{' '}
+                            {r.pct.toFixed(2)} %
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableScroll>
               )}
               <p className="g-small g-muted">
                 El tope del jugador se muestra sin el factor de nivel; el que se aplicó está en
@@ -170,38 +174,40 @@ export default async function DecisionPage({
             </Card>
 
             <Card title="Tiempo de respuesta por fase">
-              <table className="g-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Fase</th>
-                    <th scope="col">Tiempo</th>
-                    <th scope="col">Parte del total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {timing.rows.map((r) => (
-                    <tr key={r.phase} data-testid="timing-row">
-                      <td>{r.label}</td>
-                      <td>{r.ms.toFixed(2)} ms</td>
-                      <td>
-                        <span className="g-bar" aria-hidden="true">
-                          <span style={{ width: `${String(r.pct)}%` }} />
-                        </span>{' '}
-                        {r.pct.toFixed(1)} %
+              <TableScroll label="Tiempo por fase">
+                <table className="g-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Fase</th>
+                      <th scope="col">Tiempo</th>
+                      <th scope="col">Parte del total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {timing.rows.map((r) => (
+                      <tr key={r.phase} data-testid="timing-row">
+                        <td>{r.label}</td>
+                        <td>{r.ms.toFixed(2)} ms</td>
+                        <td>
+                          <span className="g-bar" aria-hidden="true">
+                            <span style={{ width: `${String(r.pct)}%` }} />
+                          </span>{' '}
+                          {r.pct.toFixed(1)} %
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr data-testid="timing-total">
+                      <th scope="row">Total dentro de la transacción</th>
+                      <td>{timing.total.toFixed(2)} ms</td>
+                      <td className="g-small g-muted">
+                        latencia total de la petición: {d.latencyMs.toFixed(2)} ms
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr data-testid="timing-total">
-                    <th scope="row">Total dentro de la transacción</th>
-                    <td>{timing.total.toFixed(2)} ms</td>
-                    <td className="g-small g-muted">
-                      latencia total de la petición: {d.latencyMs.toFixed(2)} ms
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
+                  </tfoot>
+                </table>
+              </TableScroll>
             </Card>
           </>
         )}

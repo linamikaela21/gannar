@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { BackofficeMetrics, BackofficePlayer, DecisionSummary, Page } from '@gannar/db';
-import { Alert, Badge, Button, Card } from '@/components/ui';
+import { Alert, Badge, Button, Card, TableScroll } from '@/components/ui';
 import { cursorView, popCursor, pushCursor, type CursorState } from './cursor-pages';
 import { levelTone, reasonLabel, type SignalRow } from './labels';
 
@@ -148,41 +148,43 @@ export function PlayersTable() {
   return (
     <Card title="Jugadores">
       {error && <Alert tone="warning">No se pudo actualizar. {error}</Alert>}
-      <table className="g-table">
-        <thead>
-          <tr>
-            <th scope="col">Jugador</th>
-            <th scope="col">Nivel</th>
-            <th scope="col">Score</th>
-            <th scope="col">Solicitudes</th>
-            <th scope="col">Aceptadas / rechazadas</th>
-            <th scope="col">Exposición abierta</th>
-            <th scope="col">Saldo</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data?.items.map((p) => (
-            <tr key={p.id} data-testid="player-row">
-              <td>
-                <Link href={`/backoffice/players/${encodeURIComponent(p.id)}`}>
-                  {p.displayName}
-                </Link>
-                <div className="g-muted g-small">{p.id}</div>
-              </td>
-              <td data-testid="player-level">
-                <Badge tone={levelTone(p.level)}>{p.level ?? 'Sin datos'}</Badge>
-              </td>
-              <td>{p.score ?? '—'}</td>
-              <td>{p.requestsAnalyzed}</td>
-              <td>
-                {p.accepted} / {p.rejected}
-              </td>
-              <td>USD {p.openLiability}</td>
-              <td>USD {p.available}</td>
+      <TableScroll label="Jugadores">
+        <table className="g-table">
+          <thead>
+            <tr>
+              <th scope="col">Jugador</th>
+              <th scope="col">Nivel</th>
+              <th scope="col">Score</th>
+              <th scope="col">Solicitudes</th>
+              <th scope="col">Aceptadas / rechazadas</th>
+              <th scope="col">Exposición abierta</th>
+              <th scope="col">Saldo</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data?.items.map((p) => (
+              <tr key={p.id} data-testid="player-row">
+                <td>
+                  <Link href={`/backoffice/players/${encodeURIComponent(p.id)}`}>
+                    {p.displayName}
+                  </Link>
+                  <div className="g-muted g-small">{p.id}</div>
+                </td>
+                <td data-testid="player-level">
+                  <Badge tone={levelTone(p.level)}>{p.level ?? 'Sin datos'}</Badge>
+                </td>
+                <td>{p.score ?? '—'}</td>
+                <td>{p.requestsAnalyzed}</td>
+                <td>
+                  {p.accepted} / {p.rejected}
+                </td>
+                <td>USD {p.openLiability}</td>
+                <td>USD {p.available}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
       <Pager
         page={pages.page}
         nextCursor={data?.nextCursor}
@@ -202,38 +204,40 @@ export function DecisionsTable({ playerId }: Readonly<{ playerId?: string }>) {
   return (
     <Card title="Decisiones">
       {error && <Alert tone="warning">No se pudo actualizar. {error}</Alert>}
-      <table className="g-table">
-        <thead>
-          <tr>
-            <th scope="col">#</th>
-            <th scope="col">Resultado</th>
-            <th scope="col">Motivo</th>
-            <th scope="col">Nivel / score</th>
-            {!playerId && <th scope="col">Jugador</th>}
-            <th scope="col">Latencia</th>
-            <th scope="col" />
-          </tr>
-        </thead>
-        <tbody>
-          {data?.items.map((d) => (
-            <tr key={d.id} data-testid="decision-row">
-              <td>{d.id}</td>
-              <td>
-                <Badge tone={d.outcome === 'ACCEPTED' ? 'success' : 'danger'}>{d.outcome}</Badge>
-              </td>
-              <td>{reasonLabel(d.reasonCode)}</td>
-              <td>
-                <Badge tone={levelTone(d.level)}>{d.level ?? '—'}</Badge> {d.score ?? ''}
-              </td>
-              {!playerId && <td className="g-small">{d.playerId}</td>}
-              <td>{d.latencyMs.toFixed(1)} ms</td>
-              <td>
-                <Link href={`/backoffice/decisions/${String(d.id)}`}>Ver explicación</Link>
-              </td>
+      <TableScroll label="Decisiones">
+        <table className="g-table">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Resultado</th>
+              <th scope="col">Motivo</th>
+              <th scope="col">Nivel / score</th>
+              {!playerId && <th scope="col">Jugador</th>}
+              <th scope="col">Latencia</th>
+              <th scope="col" />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data?.items.map((d) => (
+              <tr key={d.id} data-testid="decision-row">
+                <td>{d.id}</td>
+                <td>
+                  <Badge tone={d.outcome === 'ACCEPTED' ? 'success' : 'danger'}>{d.outcome}</Badge>
+                </td>
+                <td>{reasonLabel(d.reasonCode)}</td>
+                <td>
+                  <Badge tone={levelTone(d.level)}>{d.level ?? '—'}</Badge> {d.score ?? ''}
+                </td>
+                {!playerId && <td className="g-small">{d.playerId}</td>}
+                <td>{d.latencyMs.toFixed(1)} ms</td>
+                <td>
+                  <Link href={`/backoffice/decisions/${String(d.id)}`}>Ver explicación</Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
       <Pager
         page={pages.page}
         nextCursor={data?.nextCursor}
@@ -254,33 +258,35 @@ export function SignalsCard({
       {signals.length === 0 ? (
         <p className="g-muted">Todavía no hay solicitudes analizadas.</p>
       ) : (
-        <table className="g-table">
-          <thead>
-            <tr>
-              <th scope="col">Señal</th>
-              <th scope="col">Intensidad</th>
-              <th scope="col">Peso</th>
-              <th scope="col">Puntos</th>
-              <th scope="col">Detalle</th>
-            </tr>
-          </thead>
-          <tbody>
-            {signals.map((s) => (
-              <tr key={s.name}>
-                <td>{s.label}</td>
-                <td>
-                  <span className="g-bar" aria-hidden="true">
-                    <span style={{ width: `${String(s.pct)}%` }} />
-                  </span>{' '}
-                  {s.pct.toFixed(0)} %
-                </td>
-                <td>{s.weight}</td>
-                <td>{s.points}</td>
-                <td className="g-muted g-small">{s.detail}</td>
+        <TableScroll label="Señales">
+          <table className="g-table">
+            <thead>
+              <tr>
+                <th scope="col">Señal</th>
+                <th scope="col">Intensidad</th>
+                <th scope="col">Peso</th>
+                <th scope="col">Puntos</th>
+                <th scope="col">Detalle</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {signals.map((s) => (
+                <tr key={s.name}>
+                  <td>{s.label}</td>
+                  <td>
+                    <span className="g-bar" aria-hidden="true">
+                      <span style={{ width: `${String(s.pct)}%` }} />
+                    </span>{' '}
+                    {s.pct.toFixed(0)} %
+                  </td>
+                  <td>{s.weight}</td>
+                  <td>{s.points}</td>
+                  <td className="g-muted g-small">{s.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
     </Card>
   );

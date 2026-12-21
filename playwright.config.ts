@@ -15,7 +15,15 @@ export default defineConfig({
     baseURL: EXTERNAL ?? `http://localhost:${String(PORT)}`,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      testIgnore: /-mobile\.spec\.ts$/,
+    },
+    // Mobile first: phone specs run on a Pixel 7 (Chromium, touch, 412 px wide).
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /-mobile\.spec\.ts$/ },
+  ],
   ...(EXTERNAL
     ? {}
     : {
