@@ -1,0 +1,46 @@
+time="2026-12-21T01:16:56Z" level=warning msg="Insufficient VUs, reached 2000 active VUs and cannot initialize more" executor=constant-arrival-rate scenario=uniform
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{op:reserve}
+    ✗ 'p(95)<300' p(95)=17.78s
+    ✗ 'p(99)<300' p(99)=24.5s
+
+    http_req_failed{op:reserve}
+    ✗ 'rate<0.01' rate=72.19%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 25480  149.339975/s
+    checks_succeeded...: 27.80% 7084 out of 25480
+    checks_failed......: 72.19% 18396 out of 25480
+
+    ✗ reserve decided (200) or busy (429)
+      ↳  27% — ✓ 3542 / ✗ 9198
+    ✗ never a 5xx
+      ↳  27% — ✓ 3542 / ✗ 9198
+
+    HTTP
+    http_req_duration..............: avg=8.34s min=180.55ms med=8.22s max=40.23s p(90)=14.52s p(95)=17.62s p(99)=24.25s
+      { expected_response:true }...: avg=6.89s min=180.55ms med=6s    max=40.23s p(90)=14.47s p(95)=17.94s p(99)=25.01s
+      { op:reserve }...............: avg=8.66s min=195.94ms med=8.47s max=40.23s p(90)=14.67s p(95)=17.78s p(99)=24.5s 
+    http_req_failed................: 69.47% 9198 out of 13240
+      { op:reserve }...............: 72.19% 9198 out of 12740
+    http_reqs......................: 13240  77.600521/s
+
+    EXECUTION
+    dropped_iterations.............: 5261   30.835071/s
+    iteration_duration.............: avg=8.68s min=215.85ms med=8.49s max=40.23s p(90)=14.67s p(95)=17.78s p(99)=24.5s 
+    iterations.....................: 12740  74.669988/s
+    vus............................: 170    min=0             max=2000
+    vus_max........................: 2000   min=300           max=2000
+
+    NETWORK
+    data_received..................: 16 MB  94 kB/s
+    data_sent......................: 7.5 MB 44 kB/s
+
+
+
+time="2026-12-21T01:17:46Z" level=error msg="thresholds on metrics 'http_req_duration{op:reserve}, http_req_failed{op:reserve}' have been crossed"

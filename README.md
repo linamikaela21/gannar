@@ -197,13 +197,26 @@ Desde esta corrección todos los resúmenes de k6 exportan p99 (`--summary-trend
 
 **20.000 resultados por minuto, de punta a punta** ([settle-burst](load/results/local-settle-burst.txt)): el escenario primero coloca y debita 21.000 apuestas (fase no medida) y después envía solo los resultados del proveedor por HTTP a 350/s durante 60 s. Se recibieron **21.000/21.000** (0 % errores, p95 44 ms, **p99 104 ms**) y el worker los pagó todos dentro de la misma ventana: del primer resultado recibido al último pagado pasaron 60,0 s (**21.006 pagados por minuto**), sin cola pendiente al terminar. Después: 10.750 apuestas ganadas y 10.750 perdidas liquidadas, 0 pagos dobles, `verify:ledger` ok.
 
-**Producción** (corrida corta y controlada, 60 s a 50 RPS contra <https://gannar.vercel.app>, Vercel Hobby + Neon Free; escenario `uniform`): [3.001 reservas](load/results/prod-uniform-50rps.txt), mediana 204 ms, p95 248 ms (p99 no exportado: corrida anterior al cambio), 0 % errores, sin 5xx; `verify:ledger` contra Neon tras la corrida: ok, sin violaciones. No se buscó el techo en producción para no agotar las cuotas del plan gratuito.
+**Producción** (<https://gannar.vercel.app>, Vercel Hobby + Neon Free con autoscaling 0,25–2 CU; escenario `uniform`, 60 s por escalón, k6 corriendo desde una PC en Sudamérica hacia `iad1`):
+
+| Corrida                                                               | Reservas | Mediana |    p95 |     p99 | Errores                                  |
+| --------------------------------------------------------------------- | -------: | ------: | -----: | ------: | ---------------------------------------- |
+| [50 RPS](load/results/prod-uniform-50rps.txt)                         |    3.001 |  204 ms | 248 ms | no exp. | 0 %                                      |
+| [100 RPS](load/results/prod-uniform-100rps.txt)                       |    6.000 |  218 ms | 283 ms |  393 ms | 0 %                                      |
+| [200 RPS](load/results/prod-uniform-200rps.txt)                       |   12.001 |  209 ms | 256 ms |  334 ms | 0 %                                      |
+| [200 RPS, primer intento](load/results/prod-uniform-200rps-first.txt) |   10.095 |   9,6 s | 19,0 s |  25,9 s | 66 % (`503`), 1.906 iteraciones perdidas |
+| [300 RPS](load/results/prod-uniform-300rps.txt)                       |   12.740 |   8,5 s | 17,8 s |  24,5 s | 72 % (`503`), 5.261 iteraciones perdidas |
+
+- **Techo de la demo: ~200 RPS.** A 200 RPS se sostiene con p95 < 300 ms cuando la base ya escaló; el primer intento a 200 RPS (recién salido de 100 RPS) y las dos corridas a 300 RPS saturaron Neon: las respuestas fueron `503 EXPOSURE_BUSY` (scope `global`) y `503 TEMPORARILY_UNAVAILABLE`, es decir, el sistema **rechaza en vez de aceptar a ciegas**. Ningún `500`.
+- **El piso de ~180 ms es red**, no servidor: es la latencia mínima de todas las corridas (ida y vuelta desde la PC de prueba a Virginia). Por eso p99 < 300 ms no se cumple desde acá aunque el servidor tarde decenas de ms; la medición válida es desde la misma región (por ejemplo el workflow _Load test_ de GitHub Actions o un k6 en AWS).
+- **Consistencia después de todo el escalonado:** `verify:ledger` contra Neon → [ok, sin violaciones](load/results/prod-staged-verify-ledger.json), y `/api/health?deep=1` en `ok` sin liquidaciones pendientes ni fallidas.
+- El cuello es la base (2 CU es el máximo del plan gratuito), no el código: es lo que la [arquitectura de AWS](docs/diagrams/aws.md) resuelve con RDS más grande + RDS Proxy y la capa web autoescalable.
 
 **Lectura honesta:** en esta máquina **no se alcanzaron los 1.000 RPS sostenidos**; el techo medido fue ~250 req/s con latencias altas bajo saturación. Lo que sí se sostuvo en todas las corridas es la corrección financiera: ningún saldo negativo, ningún cobro o pago duplicado, ningún límite de exposición superado y reintentos que siempre devuelven la respuesta original (`retry_mismatch = 0`). El cuello de botella medido es CPU de Node (~3 ms por petición en Next.js, todo el stack en un solo equipo junto a k6) y la contención en el scope global, que se mitigó con 64 shards globales y una cola por jugador en proceso con backpressure (`429`). En AWS se escala horizontalmente la capa web (ver el [diagrama de AWS](docs/diagrams/aws.md) y [docs/aws-costs.md](docs/aws-costs.md)).
 
 ## Limitaciones conocidas
 
-- 1.000 RPS sostenidos no se demostraron en local (ver arriba).
+- 1.000 RPS sostenidos no se demostraron ni en local (~250 req/s) ni en producción (~200 RPS con Neon Free); bajo sobrecarga el sistema responde `503`/`429` y el dinero queda consistente (ver arriba).
 - En producción (Vercel Hobby + Neon Free) el worker corre con `after()` y un cron externo cada minuto: una liquidación sin tráfico posterior puede tardar hasta ~1 min ([ADR-3](docs/adr/0003-durable-settlement-without-worker.md)). Con el front abierto, un partido terminado se liquida en segundos (la consulta de partidos dispara el worker con `after()`).
 - Las cuotas en vivo no cambian durante el partido: tienen más margen que las previas, pero no siguen un marcador simulado.
 - Sin reset de datos de demo: el ledger es la prueba de consistencia; para una demo limpia se crean jugadores nuevos ([ADR-7](docs/adr/0007-no-demo-reset.md)).

@@ -1,0 +1,42 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{op:reserve}
+    ✓ 'p(95)<300' p(95)=255.91ms
+    ✗ 'p(99)<300' p(99)=334.22ms
+
+    http_req_failed{op:reserve}
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 24002   153.584107/s
+    checks_succeeded...: 100.00% 24002 out of 24002
+    checks_failed......: 0.00%   0 out of 24002
+
+    ✓ reserve decided (200) or busy (429)
+    ✓ never a 5xx
+
+    HTTP
+    http_req_duration..............: avg=214.53ms min=176.95ms med=208.76ms max=826.41ms p(90)=237.05ms p(95)=254.96ms p(99)=334.01ms
+      { expected_response:true }...: avg=214.53ms min=176.95ms med=208.76ms max=826.41ms p(90)=237.05ms p(95)=254.96ms p(99)=334.01ms
+      { op:reserve }...............: avg=215.48ms min=182.16ms med=209.35ms max=826.41ms p(90)=237.64ms p(95)=255.91ms p(99)=334.22ms
+    http_req_failed................: 0.00%  0 out of 12501
+      { op:reserve }...............: 0.00%  0 out of 12001
+    http_reqs......................: 12501  79.991456/s
+
+    EXECUTION
+    iteration_duration.............: avg=218.66ms min=182.66ms med=209.94ms max=826.73ms p(90)=242.32ms p(95)=279.75ms p(99)=381.54ms
+    iterations.....................: 12001  76.792054/s
+    vus............................: 42     min=0          max=67 
+    vus_max........................: 300    min=300        max=300
+
+    NETWORK
+    data_received..................: 6.8 MB 43 kB/s
+    data_sent......................: 4.2 MB 27 kB/s
+
+
+
+time="2026-12-21T01:14:33Z" level=error msg="thresholds on metrics 'http_req_duration{op:reserve}' have been crossed"
