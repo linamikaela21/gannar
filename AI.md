@@ -18,7 +18,8 @@ Se trabajó con **Claude Code** (agente en VS Code) como par de programación du
 
 - **Planificación:** la IA propuso el plan en [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (arquitectura, modelo de datos, orden de commits); la autora fijó las decisiones de la tabla "Decisiones confirmadas" (despliegue Vercel + Neon, shards, política por nivel, settle antes de debit, sin reset).
 - **Implementación:** código y tests escritos con la IA, siempre con TDD (test rojo → verde → refactor) y `npm run check` en verde antes de cada commit.
-- **Documentación:** ADRs, diagramas, README, este archivo y el guion del video, redactados con la IA y revisados por la autora.
+- **Documentación:** ADRs, diagramas, README y este archivo, redactados con la IA y revisados por la autora.
+- **Video:** la IA solo ayudó a reunir los casos de prueba que se muestran (apuesta aceptada, rechazo con saldo intacto, simulador y explicación del nivel de riesgo en el back office).
 
 ### Propuestas aceptadas
 

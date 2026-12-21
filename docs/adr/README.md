@@ -11,5 +11,7 @@ Cada ADR registra una decisión con su contexto, las alternativas descartadas y 
 | [ADR-5](0005-risk-engine-and-versioned-config.md)  | Motor de riesgo por score + hard limits, con configuración versionada      | Aceptada |
 | [ADR-6](0006-sharded-exposure-counters.md)         | Contadores de exposición fragmentados (shards) y orden fijo de locks       | Aceptada |
 | [ADR-7](0007-no-demo-reset.md)                     | Sin reset de datos de demo                                                 | Aceptada |
+| [ADR-8](0008-vercel-neon-demo-aws-production.md)   | Vercel + Neon gratis para la demo, AWS como arquitectura de producción     | Aceptada |
+| [ADR-9](0009-persistent-player-level-and-roles.md) | Nivel de riesgo persistente del jugador y separación de roles              | Aceptada |
 
 Diagramas: [arquitectura](../diagrams/architecture.md) · [flujo de una apuesta](../diagrams/bet-lifecycle.md) · [producción en AWS](../diagrams/aws.md).

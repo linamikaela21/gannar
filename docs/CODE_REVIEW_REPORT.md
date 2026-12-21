@@ -227,7 +227,7 @@ Legend: **PASS** = implemented and verified by code plus tests or a live check Â
 | AWS monthly cost                                      | PASS                              | `docs/aws-costs.md` (â‰ˆ USD 730 / 140)                                   |
 | Load scripts / results                                | PASS / PARTIAL                    | Scripts exist; no settle-burst result; p99 missing in production        |
 | AI.md                                                 | **PARTIAL**                       | Good content, but line 3 is an "author must complete" placeholder (H-4) |
-| Video plan                                            | PASS                              | `docs/video-script.md`                                                  |
+| Demo video                                            | PASS                              | `docs/demo-video.webm`. AI only helped list the test cases shown in it  |
 
 ---
 

@@ -11,7 +11,7 @@ El plan inicial incluía un botón de ADMIN para "resetear la demo" (vaciar apue
 
 - **No hay reset.** El ledger y el historial de configuración de riesgo son append-only también en producción: los triggers rechazan `UPDATE`, `DELETE` y `TRUNCATE`, y ningún endpoint los evita.
 - Para una demo limpia se **crean jugadores nuevos** desde el front del jugador o con el simulador; el back office pagina y filtra, así que la actividad anterior no estorba.
-- El rol ADMIN conserva solo acciones que no reescriben historia (p. ej. rotar la API key del proveedor).
+- El rol ADMIN conserva solo acciones que no reescriben historia: publicar una nueva versión de reglas y fijar el nivel de un jugador, ambas auditadas ([ADR-9](0009-persistent-player-level-and-roles.md)).
 
 ## Alternativas descartadas
 

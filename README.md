@@ -47,19 +47,35 @@ Cada `reserve` calcula un **score de 0 a 100** = Σ peso × señal (cada señal 
 - **Hard limits, siempre, después del score:** saldo disponible; stake entre 1,00 y 5.000; pago potencial ≤ 50.000; cuota ≤ 500; liability por jugador ≤ 20.000, por evento ≤ 250.000, por mercado ≤ 100.000 y global ≤ 5.000.000. Los de jugador se multiplican por el factor del nivel.
 - **En vivo:** si la apuesta tiene alguna selección en vivo, los topes del jugador se multiplican además por el factor en vivo (50 %; con 0 se rechaza con `LIVE_BLOCKED`).
 - **Por qué así:** el score no rechaza por sí solo, **solo achica los topes**, así una señal mal calibrada nunca afloja un límite. Los límites de la casa se reservan de forma atómica en Postgres, así que ni con cientos de apuestas simultáneas se superan.
+- **Nivel del jugador (persistente):** además del nivel de cada apuesta, el jugador tiene el suyo. **Sube en el acto** con una solicitud más riesgosa y **baja un escalón** recién después de 24 h (editable) sin solicitudes de ese nivel. Los topes usan el **más estricto** de los dos, así una apuesta chica no "lava" un riesgo detectado. Un ADMIN puede fijarlo a mano (con motivo, auditado) ([ADR-9](docs/adr/0009-persistent-player-level-and-roles.md)).
 - **Cada rechazo** guarda `reasonCode`, el límite que falló, el valor observado contra el efectivo, todas las señales y la versión de reglas usada.
 
 ## Decisiones y alternativas
 
-| Decisión                                           | Alternativa descartada                        | Por qué                                                                                                             |
-| -------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Postgres como única fuente de verdad               | Redis para saldos o exposición                | Un `INCR` no es atómico con el `COMMIT` del ledger ([ADR-1](docs/adr/0001-postgres-single-source-of-truth.md))      |
-| Back office con polling cada 2–3 s                 | WebSockets / SSE                              | Vercel serverless no mantiene conexiones ([ADR-2](docs/adr/0002-backoffice-polling.md))                             |
-| `settlement_inbox` + `after()` + cron              | Cola externa (SQS) y worker permanente        | Encolar y confirmar no serían atómicos; sin plan pago ([ADR-3](docs/adr/0003-durable-settlement-without-worker.md)) |
-| Idempotencia en la misma transacción que el efecto | Clave aparte o dedup solo por id              | Sin estado "en curso" que recuperar tras una caída ([ADR-4](docs/adr/0004-transactional-idempotency.md))            |
-| Score ponderado + hard limits, config versionada   | Modelo de ML, motor de reglas genérico        | Explicable y auditable, sin datos para entrenar ([ADR-5](docs/adr/0005-risk-engine-and-versioned-config.md))        |
-| Contadores de exposición fragmentados              | Un contador por scope o `SUM` en cada apuesta | Un contador serializa todo; `SUM` exige `SERIALIZABLE` ([ADR-6](docs/adr/0006-sharded-exposure-counters.md))        |
-| Sin reset de datos de demo                         | Endpoint de reset para ADMIN                  | Habría que desactivar el ledger append-only ([ADR-7](docs/adr/0007-no-demo-reset.md))                               |
+| Decisión                                               | Alternativa descartada                        | Por qué                                                                                                                                  |
+| ------------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Postgres como única fuente de verdad                   | Redis para saldos o exposición                | Un `INCR` no es atómico con el `COMMIT` del ledger ([ADR-1](docs/adr/0001-postgres-single-source-of-truth.md))                           |
+| Back office con polling cada 2–3 s                     | WebSockets / SSE                              | Vercel serverless no mantiene conexiones ([ADR-2](docs/adr/0002-backoffice-polling.md))                                                  |
+| `settlement_inbox` + `after()` + cron                  | Cola externa (SQS) y worker permanente        | Encolar y confirmar no serían atómicos; sin plan pago ([ADR-3](docs/adr/0003-durable-settlement-without-worker.md))                      |
+| Idempotencia en la misma transacción que el efecto     | Clave aparte o dedup solo por id              | Sin estado "en curso" que recuperar tras una caída ([ADR-4](docs/adr/0004-transactional-idempotency.md))                                 |
+| Score ponderado + hard limits, config versionada       | Modelo de ML, motor de reglas genérico        | Explicable y auditable, sin datos para entrenar ([ADR-5](docs/adr/0005-risk-engine-and-versioned-config.md))                             |
+| Contadores de exposición fragmentados                  | Un contador por scope o `SUM` en cada apuesta | Un contador serializa todo; `SUM` exige `SERIALIZABLE` ([ADR-6](docs/adr/0006-sharded-exposure-counters.md))                             |
+| Sin reset de datos de demo                             | Endpoint de reset para ADMIN                  | Habría que desactivar el ledger append-only ([ADR-7](docs/adr/0007-no-demo-reset.md))                                                    |
+| Nivel persistente del jugador + override de ADMIN      | Nivel = el de la última apuesta               | Un riesgo detectado no se borra con una apuesta chica; cero lecturas extra ([ADR-9](docs/adr/0009-persistent-player-level-and-roles.md)) |
+| Vercel + Neon gratis para la demo, AWS para producción | Desplegar ya en AWS o en una VM               | Costo cero y HTTPS sin infraestructura; una VM sola no sobrevive a una caída ([ADR-8](docs/adr/0008-vercel-neon-demo-aws-production.md)) |
+
+## Roles del back office
+
+| Rol      | Puede                                                                                                 |
+| -------- | ----------------------------------------------------------------------------------------------------- |
+| OPERATOR | Ver jugadores, niveles, decisiones, métricas y las reglas (solo lectura); correr el simulador         |
+| ADMIN    | Todo lo anterior + publicar versiones de reglas y fijar el nivel de un jugador (con motivo, auditado) |
+
+La API aplica los roles (`401` sin sesión, `403` sin el rol), no solo la interfaz. Cada cambio guarda el autor con su identidad estable de Auth0 (`sub`) además del nombre.
+
+## Por qué Vercel + Neon y no AWS (todavía)
+
+La consigna deja AWS como opcional y pide una URL accesible hasta la revisión. Vercel + Neon dan HTTPS, despliegue por push e instancias sin estado (si una cae, otra atiende) a **costo cero**, y dejaron los 3 días para lo que más pesa: la consistencia del dinero. El costo es que la demo no tiene worker permanente, ni base con failover, ni escala para 1.000 RPS; eso es lo que resuelve la [arquitectura de AWS](docs/diagrams/aws.md), con la misma imagen y el mismo código. Detalle en [ADR-8](docs/adr/0008-vercel-neon-demo-aws-production.md).
 
 ## Supuestos
 
