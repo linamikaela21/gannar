@@ -13,3 +13,4 @@ test-results/
 load/results/raw/
 next-env.d.ts
 .neon
+.lighthouseci/

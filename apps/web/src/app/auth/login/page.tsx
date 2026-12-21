@@ -1,7 +1,13 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Button, Card } from '@/components/ui';
 import { ROLES, authMode } from '@/server/backoffice-roles';
+
+export const metadata: Metadata = {
+  title: 'Ingresar — GANNAR',
+  robots: { index: false, follow: false },
+};
 
 /** AUTH_MODE=test only: role picker. With Auth0 the proxy answers /auth/login before this page. */
 export default async function TestLoginPage({

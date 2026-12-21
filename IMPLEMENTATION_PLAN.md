@@ -184,7 +184,7 @@ La auditoría de código ([docs/CODE_REVIEW_REPORT.md](docs/CODE_REVIEW_REPORT.m
 | 4   | Diagrama de la arquitectura en AWS                                                                  | H-3                   | Hecho ([docs/diagrams/aws.md](docs/diagrams/aws.md)) |
 | 5   | Prueba de 20.000 resultados por minuto de punta a punta y p99 en todos los reportes                 | H-5                   | Hecho                                                |
 | 6   | **Partidos con horario simulado** (ver abajo)                                                       | Decisión de la autora | Hecho                                                |
-| 7   | **Mobile first, accesibilidad, SEO y Lighthouse** (ver abajo)                                       | Decisión de la autora | En curso                                             |
+| 7   | **Mobile first, accesibilidad, SEO y Lighthouse** (ver abajo)                                       | Decisión de la autora | Hecho                                                |
 
 ### Corrección: partidos con horario simulado
 
@@ -206,8 +206,8 @@ El plan nunca pidió que la app fuera mobile first y en el teléfono se notaba: 
 - **Front del jugador (hecho):** CSS mobile first; barra superior en dos renglones; cuotas en una grilla de 3 de 44 px; **barra de cupón fija** abajo ("Cupón (n) · Gana USD x · Ver cupón"); el resultado es un **toast fijo** sobre esa barra: una apuesta aceptada se cierra sola a los 4 s, un rechazo queda hasta cerrarlo con ✕ porque explica el motivo, y una cuota nueva limpia el aviso; la actividad se ve como tarjetas en el teléfono; los partidos reservan alto mientras cargan (CLS).
 - **Accesibilidad (hecho):** axe encontró contraste insuficiente en todo el texto secundario; se agregó `--g-text-soft`.
 - **Back office (hecho):** botón "Menú" en el teléfono (`aria-expanded`; desde 52rem los links van en la barra), métricas en 2 columnas, detalles con la etiqueta sobre el valor y cada tabla dentro de `TableScroll` (región enfocable con nombre, se desplaza dentro de la tarjeta). La causa de fondo del desborde era la grilla `.g-stack`: un ítem de grid no se achica por debajo de su contenido, así que una tabla ancha agrandaba toda la página; se fijó `minmax(0, 1fr)`. `backoffice-mobile.spec.ts` recorre las 6 pantallas a 360 px con axe.
-- **SEO:** `robots.txt`, `sitemap.xml`, íconos, Open Graph, canónica y `noindex` en back office y login.
-- **Lighthouse:** `@lhci/cli` con umbrales; resultados reales en `docs/lighthouse/`.
+- **SEO (hecho):** `robots.txt` y `sitemap.xml` (desde `site.ts`, con su test unitario), `icon.svg`, imagen Open Graph generada con `next/og`, canónica, descripción con "apuestas deportivas" y `noindex` en back office y login. `seo.spec.ts` lo verifica. Se descartó el ícono para iOS (`apple-icon`) para no pasar de 20 archivos en el commit.
+- **Lighthouse (hecho):** `@lhci/cli` con umbrales (`npm run lighthouse`). Local en modo móvil: 98 / 100 / 100 / 100. Producción antes del commit: 99 / 100 / 96 / 100, con una corrida en 87 por un salto de diseño (CLS 0,21) del cupón al llegar los partidos, corregido reservando una pantalla completa. Reportes medianos en `docs/lighthouse/` y tabla en el README.
 - **TDD:** las specs mobile y el test del `Alert` con ✕ se vieron fallar antes de implementar (5 de 7 rojas por la barra de cupón; axe rojo por contraste).
 
 ## Archivos críticos

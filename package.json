@@ -26,7 +26,8 @@
     "db:migrate": "node --env-file-if-exists=.env --import tsx packages/db/src/cli/migrate.ts",
     "worker": "npm run start -w @gannar/worker",
     "provider:key": "tsx scripts/provider-key.ts",
-    "simulate": "node --env-file-if-exists=.env --import tsx scripts/simulate.ts"
+    "simulate": "node --env-file-if-exists=.env --import tsx scripts/simulate.ts",
+    "lighthouse": "lhci autorun"
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs}": [
@@ -38,6 +39,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
+    "@lhci/cli": "0.18.0",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "eslint": "10.17.0",

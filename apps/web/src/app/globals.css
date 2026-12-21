@@ -341,9 +341,13 @@ a {
     padding-bottom: 1.5rem;
   }
 }
-/* Until the first matches arrive the list keeps its height, so nothing below jumps. */
+/*
+ * Until the first matches arrive the list holds a full screen, so what comes after it starts
+ * below the fold and the arriving matches push nothing visible (CLS).
+ */
 .g-matches--loading {
-  min-height: 60vh;
+  min-height: 100vh;
+  min-height: 100svh;
 }
 .g-match {
   display: grid;

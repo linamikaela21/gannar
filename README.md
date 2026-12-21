@@ -10,6 +10,7 @@ Servicio que decide en tiempo real si acepta una apuesta (riesgo + límites) y m
 | Pruebas de carga           | [Resultados](#pruebas-de-carga) · scripts en [load/k6/](load/k6/) · salidas crudas en [load/results/](load/results/)                               |
 | Endpoints de la API        | Swagger UI en [`/docs`](https://gannar.vercel.app/docs) · spec OpenAPI en `/api/openapi.json` ([fuente](apps/web/src/server/openapi.ts))           |
 | Costos estimados en AWS    | [docs/aws-costs.md](docs/aws-costs.md)                                                                                                             |
+| Mobile, accesibilidad, SEO | [Resultados de Lighthouse](#mobile-accesibilidad-seo-y-lighthouse) · reportes en [docs/lighthouse/](docs/lighthouse/)                              |
 | Uso de IA                  | [AI.md](AI.md)                                                                                                                                     |
 | Video de la demo           | [docs/demo-video.mp4](docs/demo-video.mp4) (producción, 3 min, con voz en off y subtítulos)                                                        |
 
@@ -136,14 +137,15 @@ Para un build de producción local: `npm run build` y luego `npm run start -w @g
 
 ## Comandos útiles
 
-| Comando                                                               | Qué hace                                                                    |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `npm run check`                                                       | Formato, lint, typecheck, tests unitarios y de integración (requiere DB)    |
-| `npm run test:unit` / `npm run test:int`                              | Solo unitarios / solo integración contra Postgres real                      |
-| `npm run test:e2e`                                                    | Specs Playwright                                                            |
-| `npm run verify:ledger`                                               | Verifica invariantes: saldos ≥ 0, sin movimientos duplicados, ledger cuadra |
-| `npm run simulate -- --profile casual --players 5 --ticks 3 --settle` | Genera actividad contra la API HTTP (requiere `PROVIDER_API_KEY`)           |
-| `docker compose down`                                                 | Detiene Postgres (los datos quedan en el volumen `pgdata`)                  |
+| Comando                                                               | Qué hace                                                                                |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `npm run check`                                                       | Formato, lint, typecheck, tests unitarios y de integración (requiere DB)                |
+| `npm run test:unit` / `npm run test:int`                              | Solo unitarios / solo integración contra Postgres real                                  |
+| `npm run test:e2e`                                                    | Specs Playwright                                                                        |
+| `npm run lighthouse`                                                  | Lighthouse en modo móvil contra el build local, con umbrales (falla si un puntaje baja) |
+| `npm run verify:ledger`                                               | Verifica invariantes: saldos ≥ 0, sin movimientos duplicados, ledger cuadra             |
+| `npm run simulate -- --profile casual --players 5 --ticks 3 --settle` | Genera actividad contra la API HTTP (requiere `PROVIDER_API_KEY`)                       |
+| `docker compose down`                                                 | Detiene Postgres (los datos quedan en el volumen `pgdata`)                              |
 
 Logs: web y worker escriben una línea JSON por evento en stdout; el nivel se controla con `LOG_LEVEL` (`debug`, `info`, `warn`, `error`).
 
@@ -178,7 +180,26 @@ Logs: web y worker escriben una línea JSON por evento en stdout; el nivel se co
 - **Unitarios** (Vitest, `packages/core`): dinero en centavos `bigint`, máquina de estados completa, schemas, motor de riesgo y límites.
 - **Integración** (Vitest contra Postgres real en Docker, `packages/db`): idempotencia con peticiones concurrentes, saldo insuficiente bajo concurrencia, exposición con cientos de reservas simultáneas sobre el mismo evento, settle antes del debit, worker que cae a mitad de lote sin doble pago, cambios de reglas.
 - **E2E** (Playwright, con un calendario corto: un partido cada 10 s): apuesta aceptada/rechazada, liquidación automática al terminar el partido, acceso por rol al back office, jugadores y decisiones, editor de reglas, simulador.
+- **Mobile** (proyecto Playwright `mobile`, Pixel 7 y 360 px): sin scroll lateral en el front y en las 6 pantallas del back office, barra de cupón, aviso de resultado, menú del back office y auditoría de accesibilidad con axe (WCAG 2.1 AA) en cada pantalla.
+- **SEO** (`seo.spec.ts`): `robots.txt`, `sitemap.xml`, descripción, canónica, Open Graph, ícono y `noindex` en back office y login.
 - **CI** (GitHub Actions): formato, lint, typecheck, unitarios, integración, E2E y build en cada push.
+
+## Mobile, accesibilidad, SEO y Lighthouse
+
+La interfaz es **mobile first**: la base del CSS es un teléfono de 360 px y desde 52rem se agrega el escritorio. En el teléfono, el front del jugador muestra una barra de cupón fija abajo y el resultado de cada apuesta como un aviso flotante. Si la apuesta se acepta, el aviso se cierra solo a los 4 s. Si se rechaza, queda en pantalla hasta cerrarlo, porque explica el motivo. El back office pliega su menú detrás de un botón y sus tablas se desplazan dentro de cada tarjeta.
+
+**El front del jugador no pide login, a propósito.** Es una demo sin cuentas: cada navegador crea sus jugadores y los guarda en una cookie firmada (HMAC, httpOnly). La API solo actúa sobre esos jugadores y limita las altas por IP. El login con Auth0 es solo para el back office.
+
+Lighthouse en modo móvil sobre `/` (3 corridas, mediana; reportes completos en [docs/lighthouse/](docs/lighthouse/)):
+
+| Entorno                           | Rendimiento | Accesibilidad | Buenas prácticas | SEO | LCP   | TBT   | CLS |
+| --------------------------------- | ----------: | ------------: | ---------------: | --: | ----- | ----- | --- |
+| Local (`next start`, este commit) |          98 |           100 |              100 | 100 | 2,5 s | 40 ms | 0   |
+| Producción antes de este commit   |          99 |           100 |               96 | 100 | 2,0 s | 20 ms | 0   |
+
+En producción, una de las tres corridas dio Rendimiento 87, con un salto de diseño (CLS) de 0,21. Pasaba lo mismo en local y está corregido en este commit: mientras cargan los partidos, la lista reserva una pantalla completa, así lo que viene después arranca fuera de la vista. Las 96 de Buenas prácticas eran un 404 de `/favicon.ico`, que ahora resuelve `icon.svg`. Los umbrales de `npm run lighthouse` son Rendimiento ≥ 90, Accesibilidad ≥ 95, Buenas prácticas ≥ 95 y SEO ≥ 95. Para correrlo hace falta Chrome; con el Chromium de Playwright se usa `CHROME_PATH`.
+
+El gris de texto secundario de la marca (`#7d7e97`) no llega al contraste mínimo de WCAG AA (4,5:1) sobre las superficies oscuras. El texto usa `#a3a5bd` (5,25:1 o más); el token de marca queda para lo que no es texto.
 
 ## Pruebas de carga
 
