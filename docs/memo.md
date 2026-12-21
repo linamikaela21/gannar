@@ -39,4 +39,4 @@
 6. **Reglas versionadas sin deploy:** cada decisión guarda la versión de reglas con la que se tomó, así se puede reconstruir.
 7. **Liquidaciones durables:** primero se guarda el resultado y después se responde 202. Si el `settle` llega antes del `debit`, espera.
 8. **Sin reset de la demo**, para no romper el ledger.
-9. **Vercel + Neon gratis para la demo y AWS como propuesta de producción**, con lo que no se llegó a demostrar dicho honestamente (1.000 RPS).
+9. **Vercel + Neon gratis para la demo y AWS como propuesta de producción**, con lo que no se llegó a demostrar dicho honestamente: **para la demo no se llegó a cumplir 1.000 RPS**. Techo medido: ~250 req/s en local y ~200 RPS en producción (a 300 RPS Neon Free se satura y responde `503`); el ledger quedó consistente en todas las corridas.

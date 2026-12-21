@@ -182,6 +182,8 @@ Logs: web y worker escriben una línea JSON por evento en stdout; el nivel se co
 
 ## Pruebas de carga
 
+> **Para la demo no se llegó a cumplir el objetivo de 1.000 RPS con p99 < 300 ms.** El máximo medido es ~250 req/s en local y ~200 RPS en producción (Vercel Hobby + Neon Free). Lo que sí se demostró en todas las corridas es que el dinero queda consistente aun bajo sobrecarga. Cómo se llegaría a 1.000 RPS: [arquitectura de AWS](docs/diagrams/aws.md).
+
 Escenarios k6 en [load/k6/](load/k6/), ejecutados contra un stack local parecido a producción (`docker compose --profile stack up -d --build`: Postgres + N réplicas web + nginx + worker) con `bash load/run-local.sh <escenario>`. Tras cada corrida el script verifica la consistencia (saldos negativos, pagos duplicados, exposición vs. límite, `verify:ledger`). Solo se publican resultados reales; las salidas completas están en [load/results/](load/results/).
 
 | Corrida (local)                                                              | Tráfico real logrado | p95 reserve | p99 reserve  | Errores                                   | Consistencia                                                                             |

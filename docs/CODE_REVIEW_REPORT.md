@@ -54,6 +54,7 @@
    - Best local run: ~246 req/s at p95 2.2 s.
    - Local run at a 1,000 RPS target: 140 req/s achieved, p95 32 s, 51,197 dropped iterations.
    - Production: 50 RPS at p95 248 ms; p99 was not exported.
+   - **Update after the review (staged production run, 60 s per step):** 100 RPS p95 283 ms / p99 393 ms; 200 RPS p95 256 ms / p99 334 ms (a first attempt at 200 saturated); 300 RPS saturated (72 % `503`). Ceiling ~200 RPS on Neon Free (2 CU). `verify:ledger` ok afterwards. **The 1,000 RPS target was not reached for the demo.**
    - The README admits all of this honestly.
 3. **H-2: player endpoints have no authentication and no rate limiting.** Anyone can list every player with balances, read any player's history, and bet or settle as any player.
 4. **H-3: no AWS production architecture diagram.** `docs/aws-costs.md` describes the architecture in prose only.
@@ -155,14 +156,14 @@ Legend: **PASS** = implemented and verified by code plus tests or a live check �
 
 ### F. API and performance
 
-| Requirement                      | Status                                                         | Evidence                                                                                                                    |
-| -------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 1,000 RPS                        | **FAIL (not demonstrated)**                                    | Max ~246 req/s local; 140 req/s at a 1,000 target; 50 RPS in production                                                     |
-| p99 < 300 ms                     | **FAIL / NOT VERIFIED**                                        | Local p99 55 s at the 1,000 target. Production p95 248 ms, max 1.1 s; p99 not exported.                                     |
-| Pooling, timeouts, error mapping | PASS                                                           | `pg.Pool` (max 20, 5 s connect timeout); idle-error handler; unexpected errors → `503` with `retry-after`                   |
-| Indexes                          | PASS (hot path) / PARTIAL (dashboard)                          | See M-7 / L-5                                                                                                               |
-| Rate limiting                    | FAIL for the player BFF / PASS (backpressure) for the provider | Provider: 429 per-player queue cap. Player BFF: none (H-2).                                                                 |
-| Observability                    | PARTIAL                                                        | JSON logs, `Server-Timing`, per-decision phase timings, back office p50/p95. No metrics backend, tracing or error tracking. |
+| Requirement                      | Status                                                         | Evidence                                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1,000 RPS                        | **FAIL (not demonstrated)**                                    | Max ~246 req/s local; 140 req/s at a 1,000 target; production ceiling ~200 RPS (300 RPS saturates). Not reached for the demo |
+| p99 < 300 ms                     | **FAIL / NOT VERIFIED**                                        | Local p99 55 s at the 1,000 target. Production p99 393 ms at 100 RPS and 334 ms at 200 RPS (with a ~180 ms network floor)    |
+| Pooling, timeouts, error mapping | PASS                                                           | `pg.Pool` (max 20, 5 s connect timeout); idle-error handler; unexpected errors → `503` with `retry-after`                    |
+| Indexes                          | PASS (hot path) / PARTIAL (dashboard)                          | See M-7 / L-5                                                                                                                |
+| Rate limiting                    | FAIL for the player BFF / PASS (backpressure) for the provider | Provider: 429 per-player queue cap. Player BFF: none (H-2).                                                                  |
+| Observability                    | PARTIAL                                                        | JSON logs, `Server-Timing`, per-decision phase timings, back office p50/p95. No metrics backend, tracing or error tracking.  |
 
 ### G. Frontend (player)
 
@@ -270,6 +271,13 @@ Legend: **PASS** = implemented and verified by code plus tests or a live check �
   - `load/results/local-reserve-1000rps.txt`: target 1,000/s; achieved 140 req/s; p95 31.96 s; p99 55.06 s; 51,197 dropped iterations; threshold ✗.
   - `local-uniform-shards64-pool4.txt`: 246 req/s, p95 2.2 s.
   - `prod-uniform-50rps.txt`: 3,001 reserves at 50/s; median 204 ms; p95 248 ms; max 1.1 s; **p99 not reported**.
+  - **Update (staged production run, done after this review):**
+    - `prod-uniform-100rps.txt`: 6,000 reserves; p95 283 ms; p99 393 ms; 0 % errors.
+    - `prod-uniform-200rps.txt`: 12,001 reserves; p95 256 ms; p99 334 ms; 0 % errors. A first attempt (`prod-uniform-200rps-first.txt`) saturated: 66 % `503`.
+    - `prod-uniform-300rps.txt`: saturated, 72 % `503` (`EXPOSURE_BUSY` global and `TEMPORARILY_UNAVAILABLE`), no `500`.
+    - Every run has a ~180 ms network floor (test machine in South America → `iad1`), so p99 < 300 ms cannot be shown from there.
+    - `verify:ledger` against Neon after all steps: ok (`prod-staged-verify-ledger.json`).
+    - **Status: still not demonstrated. The 1,000 RPS target was not reached for the demo;** the measured production ceiling is ~200 RPS, limited by Neon Free (2 CU max).
 - **Technical cause** (from the code):
   - About 20 sequential DB round trips per reserve, all while holding the player row lock (see §7).
   - Next.js CPU per request.
