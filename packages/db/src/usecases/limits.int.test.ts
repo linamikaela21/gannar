@@ -70,7 +70,15 @@ describe('event, market and global limits (sharded, atomic)', () => {
     // liability per bet = 50 - 20 = 30.00; limit 3000.00 -> at most 100 bets
     await setConfig((c) => ({ ...c, limits: { ...c.limits, eventLiability: '3000.00' } }));
     const ids = await players(500);
-    const results = await Promise.all(ids.map((p) => reserve(db.pool, bet(p))));
+    // A 503 EXPOSURE_BUSY is the documented transient answer under contention (ADR-6):
+    // nothing is stored, so the bet is retried with the same reserveId, as the provider would.
+    const reserveRetrying = async (req: ReserveRequest) => {
+      for (;;) {
+        const r = await reserve(db.pool, req);
+        if (r.httpStatus !== 503) return r;
+      }
+    };
+    const results = await Promise.all(ids.map((p) => reserveRetrying(bet(p))));
 
     expect(results.every((r) => r.httpStatus === 200)).toBe(true); // no 500s / deadlocks
     const accepted = results.filter((r) => r.body.status === 'ACCEPTED').length;

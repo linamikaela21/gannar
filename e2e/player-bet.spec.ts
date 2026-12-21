@@ -22,12 +22,19 @@ test('player sees scheduled matches with odds, places an accepted bet and gets d
 
 test('picks made while a bet is in flight stay in the coupon', async ({ page }) => {
   await newPlayer(page);
+  // Hold the bet request so the next pick really happens while it is in flight.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/player/bets', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue();
+  });
   await bet(page, '10.00');
-  // Picked right after "Apostar", before the response arrives.
   await upcoming(page)
     .nth(-2)
     .getByRole('button', { name: /^Empate/ })
     .click();
+  release();
 
   await expect(page.getByRole('status')).toContainText('Apuesta aceptada');
   await expect(page.getByTestId('coupon-selection')).toHaveCount(1);

@@ -42,7 +42,7 @@ sequenceDiagram
   API-->>P: 200 DEBITED
   API-)W: after(): procesar resultados pendientes
 
-  Note over W,DB: 4) liquidación (lease + SKIP LOCKED; se revalida bajo lock)
+  Note over W,DB: 4) liquidación (lease + SKIP LOCKED, se revalida bajo lock)
   W->>DB: claim lote: lease_until = now()+30 s
   rect rgba(79,168,232,0.12)
     W->>DB: BEGIN · jugador → apuesta → inbox FOR UPDATE
@@ -53,7 +53,7 @@ sequenceDiagram
     end
     W->>DB: liberar shards de exposición · bet SETTLED_* · inbox DONE · COMMIT
   end
-  Note over W,DB: si el worker muere, el lease vence y otro lo retoma;<br/>el estado DONE impide un segundo pago
+  Note over W,DB: si el worker muere, el lease vence y otro lo retoma,<br/>el estado DONE impide un segundo pago
 ```
 
 **Otros caminos (no dibujados)**

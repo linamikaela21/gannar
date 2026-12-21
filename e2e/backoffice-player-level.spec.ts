@@ -33,9 +33,11 @@ test('ADMIN fixes a player level with a reason: audited, shown, and the next bet
   page,
   request,
 }) => {
-  const id = await newPlayer(request, 'E2E Nivel');
+  // Unique per run: the admin list keeps every manual level ever set, so a fixed name could match old rows.
+  const name = `E2E Nivel ${String(Date.now())}`;
+  const id = await newPlayer(request, name);
   await loginAs(page, 'ADMIN', `/backoffice/players/${id}`);
-  await expect(page.getByRole('heading', { name: 'E2E Nivel' })).toBeVisible();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
 
   await page.getByLabel('Nivel fijo').selectOption('CRITICAL');
   await page.getByLabel('Motivo').fill('E2E: jugador en investigación');
@@ -56,7 +58,7 @@ test('ADMIN fixes a player level with a reason: audited, shown, and the next bet
 
   // The admin area lists the player among the manual levels.
   await page.goto('/backoffice/admin');
-  await expect(page.getByTestId('override-row').filter({ hasText: 'E2E Nivel' })).toContainText(
+  await expect(page.getByTestId('override-row').filter({ hasText: name })).toContainText(
     'CRITICAL',
   );
 
