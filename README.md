@@ -11,7 +11,7 @@ Servicio que decide en tiempo real si acepta una apuesta (riesgo + límites) y m
 | Endpoints de la API        | Swagger UI en [`/docs`](https://gannar.vercel.app/docs) · spec OpenAPI en `/api/openapi.json` ([fuente](apps/web/src/server/openapi.ts))           |
 | Costos estimados en AWS    | [docs/aws-costs.md](docs/aws-costs.md)                                                                                                             |
 | Uso de IA                  | [AI.md](AI.md)                                                                                                                                     |
-| Video de la demo           | [docs/demo-video.webm](docs/demo-video.webm) (producción, < 5 min)                                                                                 |
+| Video de la demo           | [docs/demo-video.mp4](docs/demo-video.mp4) (producción, 3 min, con voz en off y subtítulos)                                                        |
 
 ## Cómo funciona (resumen)
 
