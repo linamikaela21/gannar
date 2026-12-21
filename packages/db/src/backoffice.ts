@@ -15,7 +15,14 @@ export interface Page<T> {
 export interface BackofficePlayer {
   id: string;
   displayName: string;
+  /** The player's level in force: the manual override if any, else the automatic one. */
   level: RiskLevel | null;
+  /** Automatic level: rises with risky requests, drops one step after a quiet period. */
+  autoLevel: RiskLevel | null;
+  /** Manual level set by an ADMIN (audited), or null. */
+  levelOverride: RiskLevel | null;
+  /** Level and score of the last request alone. */
+  lastLevel: RiskLevel | null;
   score: number | null;
   signals: Partial<Record<SignalName, Signal>>;
   requestsAnalyzed: number;
@@ -51,6 +58,8 @@ interface PlayerRow {
   last_level: RiskLevel | null;
   last_score: number | null;
   last_signals: Partial<Record<SignalName, Signal>> | null;
+  risk_level: RiskLevel | null;
+  risk_level_override: RiskLevel | null;
   requests_analyzed: string;
   accepted_count: string;
   rejected_count: string;
@@ -62,7 +71,8 @@ interface PlayerRow {
 }
 
 const PLAYER_SELECT = `
-  SELECT id, display_name, last_level, last_score, last_signals, requests_analyzed,
+  SELECT id, display_name, last_level, last_score, last_signals, risk_level, risk_level_override,
+         requests_analyzed,
          accepted_count, rejected_count, open_liability, available, reserved, updated_at,
          created_at::text AS created_ts
     FROM players`;
@@ -71,7 +81,10 @@ function toPlayer(r: PlayerRow): BackofficePlayer {
   return {
     id: r.id,
     displayName: r.display_name ?? r.id,
-    level: r.last_level,
+    level: r.risk_level_override ?? r.risk_level,
+    autoLevel: r.risk_level,
+    levelOverride: r.risk_level_override,
+    lastLevel: r.last_level,
     score: r.last_score,
     signals: r.last_signals ?? {},
     requestsAnalyzed: Number(r.requests_analyzed),

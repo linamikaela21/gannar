@@ -13,6 +13,8 @@ export interface NewDecision {
   reason: string | null;
   score: number | null;
   level: RiskLevel | null;
+  /** The player's own level (after any override) when the bet was decided. */
+  playerLevel: RiskLevel | null;
   signals: Partial<Record<SignalName, Signal>>;
   limits: DecisionLimit[];
   exposure: Record<string, unknown>;
@@ -32,8 +34,9 @@ export interface Decision extends NewDecision {
 export async function recordDecision(client: pg.PoolClient, d: NewDecision): Promise<number> {
   const { rows } = await client.query<{ id: string }>(
     `INSERT INTO risk_decisions (reserve_id, player_id, outcome, reason_code, reason, score, level,
-                                 signals, limits, exposure, config_version, timings, latency_ms)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+                                 signals, limits, exposure, config_version, timings, latency_ms,
+                                 player_level)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
     [
       d.reserveId,
       d.playerId,
@@ -48,6 +51,7 @@ export async function recordDecision(client: pg.PoolClient, d: NewDecision): Pro
       d.configVersion,
       JSON.stringify(d.timings),
       d.latencyMs.toFixed(3),
+      d.playerLevel,
     ],
   );
   const id = rows[0]?.id;
@@ -64,6 +68,7 @@ interface DecisionRow {
   reason: string | null;
   score: number | null;
   level: RiskLevel | null;
+  player_level: RiskLevel | null;
   signals: Partial<Record<SignalName, Signal>>;
   limits: DecisionLimit[];
   exposure: Record<string, unknown>;
@@ -84,6 +89,7 @@ export function toDecision(r: DecisionRow): Decision {
     reason: r.reason,
     score: r.score,
     level: r.level,
+    playerLevel: r.player_level,
     signals: r.signals,
     limits: r.limits,
     exposure: r.exposure,

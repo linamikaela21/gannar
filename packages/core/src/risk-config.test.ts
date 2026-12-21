@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RISK_CONFIG, exposureShardsFor, riskConfigSchema } from './risk-config';
+import {
+  DEFAULT_RISK_CONFIG,
+  exposureShardsFor,
+  isRiskLevel,
+  riskConfigSchema,
+} from './risk-config';
 
 describe('exposure shards per scope', () => {
   it('defaults to many shards for the global scope only (one row shared by every bet)', () => {
@@ -66,5 +71,24 @@ describe('riskConfigSchema', () => {
         riskConfigSchema.safeParse({ ...DEFAULT_RISK_CONFIG, liveFactorBps: bad }).success,
       ).toBe(false);
     }
+  });
+
+  it('playerLevelDecaySec defaults to one day for older versions, bounded 1 min..30 days', () => {
+    const old: Record<string, unknown> = { ...DEFAULT_RISK_CONFIG };
+    delete old.playerLevelDecaySec;
+    expect(riskConfigSchema.parse(old).playerLevelDecaySec).toBe(86_400);
+    expect(DEFAULT_RISK_CONFIG.playerLevelDecaySec).toBe(86_400);
+    for (const bad of [59, 2_592_001, 1.5]) {
+      expect(
+        riskConfigSchema.safeParse({ ...DEFAULT_RISK_CONFIG, playerLevelDecaySec: bad }).success,
+      ).toBe(false);
+    }
+  });
+});
+
+describe('isRiskLevel', () => {
+  it('accepts only the four levels', () => {
+    expect(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].every(isRiskLevel)).toBe(true);
+    expect([null, '', 'low', 'BLOCKED', 3].some(isRiskLevel)).toBe(false);
   });
 });

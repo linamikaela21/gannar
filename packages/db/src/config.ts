@@ -57,7 +57,7 @@ export type PublishResult = { ok: true; version: number } | { ok: false; errors:
  */
 export async function publishRiskConfig(
   pool: pg.Pool,
-  input: { config: unknown; changedBy: string; reason: string },
+  input: { config: unknown; changedBy: string; changedById?: string; reason: string },
 ): Promise<PublishResult> {
   const errors: string[] = [];
   if (!input.changedBy.trim()) errors.push('changedBy is required');
@@ -94,8 +94,15 @@ export async function publishRiskConfig(
     }
     const version = (current?.version ?? 0) + 1;
     await client.query(
-      `INSERT INTO risk_config_versions (version, config, changed_by, reason) VALUES ($1, $2, $3, $4)`,
-      [version, JSON.stringify(parsed.data), input.changedBy.trim(), input.reason.trim()],
+      `INSERT INTO risk_config_versions (version, config, changed_by, changed_by_id, reason)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        version,
+        JSON.stringify(parsed.data),
+        input.changedBy.trim(),
+        input.changedById ?? null,
+        input.reason.trim(),
+      ],
     );
     return { ok: true as const, version };
   });
@@ -104,6 +111,8 @@ export async function publishRiskConfig(
 export interface ConfigHistoryItem {
   version: number;
   changedBy: string;
+  /** Stable identity of the author (Auth0 subject); null for versions saved before it existed. */
+  changedById: string | null;
   reason: string;
   createdAt: Date;
   config: RiskConfig;
@@ -120,10 +129,11 @@ export async function listConfigHistory(
     version: number;
     config: RiskConfig;
     changed_by: string;
+    changed_by_id: string | null;
     reason: string;
     created_at: Date;
   }>(
-    `SELECT version, config, changed_by, reason, created_at FROM risk_config_versions
+    `SELECT version, config, changed_by, changed_by_id, reason, created_at FROM risk_config_versions
       WHERE ($1::int IS NULL OR version < $1)
       ORDER BY version DESC LIMIT $2`,
     [opts.before ?? null, limit + 1], // one extra row: previous version for the last diff
@@ -133,6 +143,7 @@ export async function listConfigHistory(
     return {
       version: r.version,
       changedBy: r.changed_by,
+      changedById: r.changed_by_id,
       reason: r.reason,
       createdAt: r.created_at,
       config: r.config,

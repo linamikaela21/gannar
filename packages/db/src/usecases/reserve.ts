@@ -1,16 +1,20 @@
 import {
   computePayout,
+  effectivePlayerLevel,
   evaluateLimits,
   exposureShardsFor,
   formatMoney,
   nextEwma,
+  nextPlayerLevel,
   nextWindow,
   parseMoney,
   parseOdds,
   reserveRequestSchema,
   scoreRisk,
   type ReserveRequest,
+  type PlayerLevelState,
   type RiskConfig,
+  type RiskLevel,
   type RiskScore,
 } from '@gannar/core';
 import type pg from 'pg';
@@ -35,6 +39,9 @@ interface PlayerRow {
   window_started_at: Date | null;
   window_count: number;
   stake_ewma: string | null;
+  risk_level: RiskLevel | null;
+  risk_level_since: Date | null;
+  risk_level_override: RiskLevel | null;
 }
 
 const SCOPE_REASON = {
@@ -84,7 +91,8 @@ async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Pro
   // 1. Lock the wallet row: serialises every money decision for this player
   //    (reserve, debit, cancel and settle all take this lock first).
   const { rows } = await client.query<PlayerRow>(
-    `SELECT currency, available, reserved, open_liability, window_started_at, window_count, stake_ewma
+    `SELECT currency, available, reserved, open_liability, window_started_at, window_count, stake_ewma,
+            risk_level, risk_level_since, risk_level_override
        FROM players WHERE id = $1 FOR UPDATE`,
     [r.playerId],
   );
@@ -100,6 +108,7 @@ async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Pro
     reserveId: r.reserveId,
     playerId: r.playerId,
     configVersion: version,
+    playerLevel: null as RiskLevel | null,
     exposure: { liability: formatMoney(liability) } as Record<string, unknown>,
     limits: [] as DecisionLimit[],
   };
@@ -160,6 +169,16 @@ async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Pro
     now,
     config.signals.velocityWindowSec,
   );
+  // The player's own level (manual override first) caps this bet if it is stricter than the
+  // bet's level; this request then feeds the automatic level (it only escalates on its own).
+  const playerLevel = effectivePlayerLevel(player.risk_level, player.risk_level_override);
+  decision.playerLevel = playerLevel;
+  const level = nextPlayerLevel(
+    { level: player.risk_level, since: player.risk_level_since },
+    score.level,
+    now,
+    config.playerLevelDecaySec,
+  );
   decision.exposure = {
     liability: formatMoney(liability),
     playerOpenLiability: player.open_liability,
@@ -173,7 +192,7 @@ async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Pro
   timer.mark('scoreMs');
 
   const reject = async (code: string, reason: string): Promise<Outcome> => {
-    await updateCounters(client, r.playerId, score, window, null, false);
+    await updateCounters(client, r.playerId, score, window, level, null, false);
     await insertBet(client, r, liability, 'REJECTED', code, [], config.reservationTtlSec);
     const id = await record('REJECTED', code, reason, score);
     return rejected(
@@ -214,12 +233,12 @@ async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Pro
   }
 
   // 5. Hard limits (always), tightened by the level factor.
-  const limits = evaluateLimits(input, score, config);
+  const limits = evaluateLimits(input, score, config, playerLevel);
   decision.limits = [...limits.checks];
   timer.mark('limitsMs');
   if (limits.failed) {
     const f = limits.failed;
-    return reject(f.code, `${f.code}: observed ${f.observed}, limit ${f.limit} (${score.level})`);
+    return reject(f.code, `${f.code}: observed ${f.observed}, limit ${f.limit} (${limits.level})`);
   }
 
   // 6. Accept writes first (only this player's row and new rows), inside a savepoint.
@@ -242,6 +261,7 @@ async function decide(client: pg.PoolClient, r: ReserveRequest, t0: number): Pro
     r.playerId,
     score,
     window,
+    level,
     nextEwma(input.player.stakeEwma, stake, config.signals.ewmaAlphaBps),
     true,
   );
@@ -337,6 +357,7 @@ async function updateCounters(
   playerId: string,
   score: RiskScore,
   window: { startedAt: Date; count: number },
+  level: PlayerLevelState,
   ewma: bigint | null,
   accepted: boolean,
 ): Promise<void> {
@@ -347,7 +368,8 @@ async function updateCounters(
             rejected_count = rejected_count + (1 - $2::int),
             window_started_at = $3, window_count = $4,
             stake_ewma = COALESCE($5, stake_ewma),
-            last_score = $6, last_level = $7, last_signals = $8, updated_at = now()
+            last_score = $6, last_level = $7, last_signals = $8,
+            risk_level = $9, risk_level_since = $10, updated_at = now()
       WHERE id = $1`,
     [
       playerId,
@@ -358,6 +380,8 @@ async function updateCounters(
       score.score,
       score.level,
       JSON.stringify(score.signals),
+      level.level,
+      level.since,
     ],
   );
 }

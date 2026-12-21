@@ -12,7 +12,11 @@ describe('rule fields', () => {
       value: '15',
       kind: 'number',
     });
-    expect(fields).toHaveLength(31);
+    expect(fields).toHaveLength(32);
+    expect(fields.find((f) => f.path === 'playerLevelDecaySec')).toMatchObject({
+      label: 'Baja del nivel del jugador sin riesgo (s)',
+      value: '86400',
+    });
     expect(fields.find((f) => f.path === 'liveFactorBps')).toMatchObject({
       label: 'Factor en vivo (pb)',
       value: '5000',

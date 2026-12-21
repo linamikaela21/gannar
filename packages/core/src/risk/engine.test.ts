@@ -183,6 +183,23 @@ describe('evaluateLimits — hard limits are independent of the score', () => {
     expect(high.failed).toMatchObject({ code: 'STAKE_ABOVE_MAX', limit: '2500.00' });
   });
 
+  it('a LOW bet from a HIGH player gets the HIGH caps (the stricter level applies)', () => {
+    const i = input({ stake: 300_000n, potentialPayout: 600_000n, liability: 300_000n });
+    const s = { ...scoreRisk(i, cfg), level: 'LOW' as const };
+    expect(evaluateLimits(i, s, cfg, 'LOW').passed).toBe(true);
+    const r = evaluateLimits(i, s, cfg, 'HIGH');
+    expect(r.failed).toMatchObject({ code: 'STAKE_ABOVE_MAX', limit: '2500.00' });
+    expect(r.level).toBe('HIGH');
+    expect(r.checks[0]?.observed).toBe('HIGH factor 50.0 % (apuesta LOW, jugador HIGH)');
+  });
+
+  it('a calm player does not loosen a risky bet', () => {
+    const i = input({ stake: 60_000n, potentialPayout: 120_000n, liability: 60_000n });
+    const r = evaluateLimits(i, { ...scoreRisk(i, cfg), level: 'CRITICAL' }, cfg, 'LOW');
+    expect(r.level).toBe('CRITICAL');
+    expect(r.failed).toMatchObject({ code: 'STAKE_ABOVE_MAX', limit: '500.00' });
+  });
+
   it('CRITICAL is limited to 10 % by default', () => {
     const i = input({ stake: 60_000n, potentialPayout: 120_000n, liability: 60_000n });
     const r = evaluateLimits(i, { ...scoreRisk(i, cfg), level: 'CRITICAL' }, cfg);

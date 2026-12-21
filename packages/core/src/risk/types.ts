@@ -73,4 +73,6 @@ export interface LimitsResult {
   failed?: LimitCheck;
   checks: LimitCheck[];
   factorBps: number;
+  /** Level whose factor capped the bet: the stricter of the bet's and the player's. */
+  level: RiskLevel;
 }

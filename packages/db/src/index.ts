@@ -16,3 +16,4 @@ export * from './health';
 export * from './player-gate';
 export * from './rate-limit';
 export * from './demo-matches';
+export * from './player-level';

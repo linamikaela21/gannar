@@ -1,6 +1,7 @@
 import { formatMoney, ODDS_SCALE, parseMoney, parseOdds, type Cents } from '../money';
 import type { RiskConfig, RiskLevel } from '../risk-config';
 import type { LimitCheck, LimitsResult, RiskInput, RiskScore, Signal, SignalName } from './types';
+import { appliedLevel } from './player-level';
 
 const FULL = 10_000; // 100 % in basis points
 
@@ -123,9 +124,11 @@ export function evaluateLimits(
   input: RiskInput,
   score: RiskScore,
   config: RiskConfig,
+  playerLevel: RiskLevel = 'LOW',
 ): LimitsResult {
   const { limits } = config;
-  const levelBps = config.levelFactorsBps[score.level];
+  const level = appliedLevel(score.level, playerLevel);
+  const levelBps = config.levelFactorsBps[level];
   const live = input.liveSelections > 0;
   const liveBps = live ? config.liveFactorBps : FULL;
   const factorBps = Math.floor((levelBps * liveBps) / FULL);
@@ -143,7 +146,10 @@ export function evaluateLimits(
       code: 'RISK_LEVEL_BLOCKED',
       passed: levelBps > 0,
       limit: 'level factor > 0 %',
-      observed: `${score.level} factor ${pct(levelBps)}`,
+      observed:
+        level === score.level && playerLevel === 'LOW'
+          ? `${level} factor ${pct(levelBps)}`
+          : `${level} factor ${pct(levelBps)} (apuesta ${score.level}, jugador ${playerLevel})`,
     },
     {
       code: 'LIVE_BLOCKED',
@@ -184,8 +190,8 @@ export function evaluateLimits(
   ];
   const failed = checks.find((c) => !c.passed);
   return failed
-    ? { passed: false, failed, checks, factorBps }
-    : { passed: true, checks, factorBps };
+    ? { passed: false, failed, checks, factorBps, level }
+    : { passed: true, checks, factorBps, level };
 }
 
 /** Velocity window: keeps counting inside the window, restarts after it. */

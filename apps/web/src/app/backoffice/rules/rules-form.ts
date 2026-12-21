@@ -23,6 +23,7 @@ const LABELS: Record<string, string> = {
   'levelFactorsBps.HIGH': 'Factor HIGH (pb)',
   'levelFactorsBps.CRITICAL': 'Factor CRITICAL (pb)',
   liveFactorBps: 'Factor en vivo (pb)',
+  playerLevelDecaySec: 'Baja del nivel del jugador sin riesgo (s)',
   'levelThresholds.medium': 'Umbral MEDIUM',
   'levelThresholds.high': 'Umbral HIGH',
   'levelThresholds.critical': 'Umbral CRITICAL',

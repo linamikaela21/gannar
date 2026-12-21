@@ -6,6 +6,7 @@ export * from './schemas';
 export * from './risk-config';
 export * from './risk/types';
 export * from './risk/engine';
+export * from './risk/player-level';
 export * from './config-diff';
 export * from './fixtures';
 export * from './simulator';

@@ -13,6 +13,9 @@ const weight = z.number().int().min(0).max(100);
 export const RISK_LEVELS = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 export type RiskLevel = (typeof RISK_LEVELS)[number];
 
+export const isRiskLevel = (v: unknown): v is RiskLevel =>
+  typeof v === 'string' && (RISK_LEVELS as readonly string[]).includes(v);
+
 export const riskConfigSchema = z
   .strictObject({
     limits: z.strictObject({
@@ -33,6 +36,11 @@ export const riskConfigSchema = z
      * versions saved before it existed.
      */
     liveFactorBps: bps.default(5_000),
+    /**
+     * Seconds without a request at the player's level before that level drops one step (the
+     * player level rises at once). Defaults to one day for versions saved before it existed.
+     */
+    playerLevelDecaySec: z.number().int().min(60).max(2_592_000).default(86_400),
     /** Score thresholds: score >= medium -> MEDIUM, >= high -> HIGH, >= critical -> CRITICAL. */
     levelThresholds: z.strictObject({
       medium: z.number().int().min(1).max(100),
@@ -97,6 +105,7 @@ export const DEFAULT_RISK_CONFIG: RiskConfig = {
   },
   levelFactorsBps: { LOW: 10_000, MEDIUM: 10_000, HIGH: 5_000, CRITICAL: 1_000 },
   liveFactorBps: 5_000,
+  playerLevelDecaySec: 86_400,
   levelThresholds: { medium: 20, high: 40, critical: 60 },
   weights: {
     playerExposure: 25,
